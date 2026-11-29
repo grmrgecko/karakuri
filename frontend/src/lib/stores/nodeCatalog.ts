@@ -74,6 +74,9 @@ interface FieldSpec {
   multi?: boolean;
   // no_param keeps an editable field from being exposed as a value socket.
   no_param?: boolean;
+  // default_by makes the default follow another field's value; a value
+  // missing from values falls back to default.
+  default_by?: { field: string; values: Record<string, unknown> };
   // value_schema describes structured values that the field type cannot.
   value_schema?: Record<string, unknown>;
 }

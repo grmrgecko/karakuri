@@ -46,8 +46,8 @@ type ProviderDef struct {
 	// LegacyMaxTokens sends max_tokens instead of max_completion_tokens on the
 	// chat-completions wire; several compatible servers reject the newer name.
 	LegacyMaxTokens bool `json:"legacy_max_tokens,omitempty"`
-	// AppendV1 appends /v1 to the base URL, for providers whose conventional
-	// address is the server root (Ollama).
+	// AppendV1 appends /v1 to a base URL that lacks it, for providers whose
+	// address is often given as the server root (Ollama).
 	AppendV1 bool `json:"append_v1,omitempty"`
 }
 
@@ -77,15 +77,15 @@ func init() {
 		{Name: ProviderOpenAI, Label: "OpenAI", Wire: WireChatCompletions,
 			BaseURL: "https://api.openai.com/v1", NeedsKey: true, SupportsTools: true},
 		{Name: ProviderOpenAICompat, Label: "OpenAI-compatible server", Wire: WireChatCompletions,
-			LegacyMaxTokens: true, SupportsTools: true},
+			BaseURL: "http://localhost:9292/v1", LegacyMaxTokens: true, SupportsTools: true},
 		{Name: ProviderHermes, Label: "Hermes Agent", Wire: WireChatCompletions,
-			BaseURL: "http://127.0.0.1:8642/v1", NeedsKey: true, LegacyMaxTokens: true},
+			BaseURL: "http://localhost:8642/v1", NeedsKey: true, LegacyMaxTokens: true},
 		{Name: ProviderAnthropic, Label: "Anthropic", Wire: WireAnthropic,
 			BaseURL: "https://api.anthropic.com", NeedsKey: true, SupportsTools: true},
 		{Name: ProviderGemini, Label: "Google Gemini", Wire: WireGemini,
 			BaseURL: "https://generativelanguage.googleapis.com", NeedsKey: true, SupportsTools: true},
 		{Name: ProviderOllama, Label: "Ollama", Wire: WireChatCompletions,
-			BaseURL: "http://localhost:11434", LegacyMaxTokens: true, AppendV1: true, SupportsTools: true},
+			BaseURL: "http://localhost:11434/v1", LegacyMaxTokens: true, AppendV1: true, SupportsTools: true},
 	}
 	for _, def := range builtins {
 		if err := RegisterProvider(def, ""); err != nil {
@@ -200,8 +200,10 @@ const (
 // key, which a base URL) live in Validate, which names what is missing.
 func KindDef() integrations.ConnectionKind {
 	options := make([]flow.Option, 0, 8)
+	baseURLs := map[string]any{}
 	for _, def := range Providers() {
 		options = append(options, flow.Option{Value: def.Name, Label: def.Label})
+		baseURLs[def.Name] = def.BaseURL
 	}
 
 	return integrations.ConnectionKind{
@@ -227,7 +229,9 @@ func KindDef() integrations.ConnectionKind {
 				ID: "base_url", Label: "Base URL", Type: flow.FieldString,
 				ShowIf:      &flow.ShowIf{Field: "auth", Equals: []string{"", AuthAPIKey}},
 				Placeholder: "http://localhost:1234/v1",
-				Help:        "Endpoint URL; empty uses the provider's default. An OpenAI-compatible server has no default — give its URL including the version prefix (http://localhost:1234/v1 for LM Studio or llama-swap). Ollama takes its address alone; the /v1 is appended.",
+				Default:     baseURLs[ProviderOpenAI],
+				DefaultBy:   &flow.DefaultBy{Field: "provider", Values: baseURLs},
+				Help:        "Endpoint URL, filled with the provider's default when you pick a provider; empty also uses the default. Include the version prefix for an OpenAI-compatible server (http://localhost:1234/v1 for LM Studio). Ollama adds /v1 when the address lacks it.",
 			},
 			{
 				ID: "api_key", Label: "API key", Type: flow.FieldString,

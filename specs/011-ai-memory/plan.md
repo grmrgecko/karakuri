@@ -32,7 +32,11 @@ occurs after inference regardless of native provider schema support.
 
 A plugin provider definition names one of the three wires (chat-completions,
 Anthropic messages, Gemini generateContent) and a default address, so most new
-providers are data. The ChatGPT-account mode of the OpenAI provider uses the
+providers are data. The connection kind's `base_url` field carries a `default_by` map from
+provider name to that default address, and ConfigForm replaces the field when the
+provider changes only while it is empty or holds the previous provider's default.
+Ollama's `AppendV1` adds `/v1` only to an address that lacks it, so connections that
+stored the server root keep resolving to the same path. The ChatGPT-account mode of the OpenAI provider uses the
 Codex backend's OAuth grant; the refresh token is stored in the encrypted
 connection settings and a rotated token is written back to the stored connection.
 API-key OpenAI connections chat over `POST /responses` (`openaiResponsesWire`), because

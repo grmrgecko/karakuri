@@ -160,6 +160,13 @@ type Option struct {
 	Label string `json:"label" description:"Display name."`
 }
 
+// DefaultBy maps another field's values to this field's default. A value
+// missing from Values falls back to the field's own Default.
+type DefaultBy struct {
+	Field  string         `json:"field" description:"Config field whose value selects the default."`
+	Values map[string]any `json:"values" description:"Default for each value of the selecting field."`
+}
+
 // ShowIf conditionally shows a config field based on another field's value.
 // Equals holds one value, or a list the field may match any of — a mode select
 // with three values often splits its dependent fields two against one. "*"
@@ -236,6 +243,11 @@ type FieldSpec struct {
 	// NoParam keeps an editable field from being exposed as an optional value
 	// input when the node already receives that data on its message path.
 	NoParam bool `json:"no_param,omitempty" description:"Whether this editable field is excluded from optional value-input ports."`
+	// DefaultBy makes the field's default follow another field's value, such
+	// as a base URL that tracks the selected provider. The editor replaces
+	// the value when the other field changes only while it is empty or still
+	// the previous choice's default, so an edited value survives.
+	DefaultBy *DefaultBy `json:"default_by,omitempty" description:"Default that follows another field's value."`
 }
 
 // InvocationState declares whether one node execution can retain state through

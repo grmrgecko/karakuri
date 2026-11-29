@@ -158,7 +158,11 @@ oversized request with a context-overflow error.
 
 - **FR-001**: The system MUST provide AI provider connections and pure model handles
   with provider/model identity, sampling, reasoning settings, and declared tool
-  capability.
+  capability. Selecting a provider in the connection dialog MUST fill the base URL with that
+  provider's default (OpenAI, Anthropic, and Gemini APIs; `http://localhost:9292/v1`
+  for compatible servers, `http://localhost:11434/v1` for Ollama, and
+  `http://localhost:8642/v1` for Hermes) unless the value differs from the previous
+  provider's default. Ollama addresses stored without `/v1` MUST keep working.
 - **FR-002**: The system MUST accept exactly one model value wire, multi tool/image
   wires, and an optional memory handle through typed permanent sockets.
 - **FR-003**: The system MUST support configured prompt/transcript templates and

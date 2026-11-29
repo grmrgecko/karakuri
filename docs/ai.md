@@ -12,16 +12,17 @@ misconnected graph before anything runs.
 Configure a provider once under **Settings, Connections**, then
 use it in any number of flows. One **AI Provider** connection kind covers every
 provider. Its **Provider** field picks who the connection talks to, and **Test**
-checks the endpoint by listing its models. Plugins can add more providers to the
-picker.
+checks the endpoint by listing its models. Picking a provider fills **Base URL**
+with that provider's usual address, unless you have already typed your own.
+Plugins can add more providers to the picker.
 
 | Provider | For | Notes |
 | --- | --- | --- |
 | OpenAI | api.openai.com, or a ChatGPT subscription | API key, or ChatGPT account sign-in (below). A custom Base URL must serve the Responses API (`/responses`); use OpenAI-compatible server for endpoints that only offer chat completions. |
-| OpenAI-compatible server | LM Studio, llama-swap, vLLM, LocalAI, OpenRouter (`https://openrouter.ai/api/v1`) | Base URL required, including the version prefix (`http://localhost:1234/v1`). Key optional. |
+| OpenAI-compatible server | LM Studio, llama-swap, vLLM, LocalAI, OpenRouter (`https://openrouter.ai/api/v1`) | Defaults to `http://localhost:9292/v1`. Change it to your server's URL, including the version prefix (`http://localhost:1234/v1` for LM Studio). Key optional. |
 | Anthropic | api.anthropic.com | API key required. No embeddings API. |
 | Google Gemini | generativelanguage.googleapis.com | API key required. |
-| Ollama | A local or remote Ollama | Address only; the `/v1` API path is appended automatically. |
+| Ollama | A local or remote Ollama | Defaults to `http://localhost:11434/v1`. An address without `/v1` also works; Karakuri adds it. |
 | Hermes Agent | A local or remote Hermes profile gateway | API key required. Hermes runs its own tools, so its models do not accept Karakuri tool or memory wires. |
 
 Every provider connection has an optional **Context window**, the number of
@@ -274,7 +275,7 @@ API_SERVER_KEY=<a random secret>
 ```
 
 Create an **AI Provider** connection in Karakuri with **Provider** set to
-**Hermes Agent**. Its default base URL is `http://127.0.0.1:8642/v1`; change the
+**Hermes Agent**. Its default base URL is `http://localhost:8642/v1`; change the
 address when Hermes runs on another host. Paste the same key and test the
 connection. Each connection belongs to the profile that gateway serves, so the
 model node has no separate profile setting. Connect that **AI Model** to **AI

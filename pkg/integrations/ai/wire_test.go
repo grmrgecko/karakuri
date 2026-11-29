@@ -875,3 +875,18 @@ func TestWiresRecordNoReplayStateForEmptyReply(t *testing.T) {
 		})
 	}
 }
+
+// TestOllamaBaseURLKeepsOneV1 pins stored Ollama addresses. Connections made
+// before the default carried /v1 hold the server root, while new ones hold
+// the /v1 address the dialog fills in; both must reach the same API path.
+func TestOllamaBaseURLKeepsOneV1(t *testing.T) {
+	for _, tc := range []struct{ name, stored string }{
+		{"server root from older connections", "http://ollama:11434"},
+		{"root with trailing slash", "http://ollama:11434/"},
+		{"dialog default with /v1", "http://ollama:11434/v1"},
+	} {
+		w, err := newWire(normalize(Config{Provider: ProviderOllama, BaseURL: tc.stored}), nil)
+		require.NoError(t, err)
+		assert.Equal(t, "http://ollama:11434/v1", w.(*openaiWire).base, "%s must resolve to a single /v1", tc.name)
+	}
+}

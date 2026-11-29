@@ -8,6 +8,7 @@
   import { scriptGuide } from '../../stores/guides';
   import { dashboards } from '../../stores/dashboards';
   import { shebangLanguage } from '../../utils/scriptLang';
+  import { followDefaults } from '../../utils/linkedDefaults';
   import type { ScriptTest } from './scriptTest';
   import { api } from '../../api/client';
   import { newRuleId, operatorNeedsValue, ruleLabel, type SwitchRule } from '../../utils/switchPorts';
@@ -51,7 +52,7 @@
     spec,
     values,
     idPrefix,
-    onChange,
+    onChange: emitChange,
     params = [],
     onToggleParam,
     payloadType,
@@ -79,6 +80,15 @@
     // other document and script callers keep the existing editor capabilities.
     scriptAnalysis?: boolean;
   } = $props();
+
+  // onChange forwards an edit, then moves fields whose default follows the
+  // edited one. The previous value is read first because callers may update
+  // values in place.
+  function onChange(fieldId: string, value: unknown) {
+    const previous = values[fieldId];
+    emitChange(fieldId, value);
+    for (const [id, next] of followDefaults(spec, values, fieldId, previous, value)) emitChange(id, next);
+  }
 
   // isParam reports whether a field is currently supplied by a wire.
   function isParam(fieldId: string): boolean {

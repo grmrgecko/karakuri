@@ -78,7 +78,7 @@ type AIProviderDef struct {
 	// LegacyMaxTokens sends max_tokens instead of max_completion_tokens on
 	// the chat-completions wire.
 	LegacyMaxTokens bool `json:"legacy_max_tokens,omitempty"`
-	// AppendV1 appends /v1 to the base URL.
+	// AppendV1 appends /v1 to a base URL that lacks it.
 	AppendV1 bool `json:"append_v1,omitempty"`
 }
 

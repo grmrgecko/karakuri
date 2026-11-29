@@ -75,7 +75,9 @@ func newWire(cfg Config, persistSecrets func(map[string]string) error) (wire, er
 		return &geminiWire{base: cfg.BaseURL, key: cfg.APIKey}, nil
 	default:
 		base := cfg.BaseURL
-		if def.AppendV1 {
+		// Older Ollama connections store the server root, so /v1 is added
+		// only when the address does not already end in it.
+		if def.AppendV1 && !strings.HasSuffix(base, "/v1") {
 			base = strings.TrimRight(base, "/") + "/v1"
 		}
 		// OpenAI retired max_tokens on its newest chat models in favor of

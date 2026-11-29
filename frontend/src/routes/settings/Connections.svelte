@@ -13,6 +13,7 @@
   import FormField from '../../lib/components/FormField.svelte';
   import ConfigForm from '../../lib/components/editor/ConfigForm.svelte';
   import type { FieldSpec } from '../../lib/stores/nodeCatalog';
+  import { linkedDefault } from '../../lib/utils/linkedDefaults';
 
   // ConnectionKindItem mirrors the /connections/kinds response: registered
   // kinds with the config schema their settings form renders. The form below
@@ -126,6 +127,13 @@
     const cfg: Record<string, unknown> = {};
     for (const field of def?.config_spec ?? []) {
       if (field.default !== undefined) cfg[field.id] = field.default;
+    }
+    // A default that follows another field starts from that field's default.
+    for (const field of def?.config_spec ?? []) {
+      if (!field.default_by) continue;
+      const value = linkedDefault(field, cfg[field.default_by.field]);
+      if (value === undefined || value === '') delete cfg[field.id];
+      else cfg[field.id] = value;
     }
     return cfg;
   }
