@@ -478,8 +478,12 @@ MACOS_NOTARIZE      ?= 1
 # VERSION file the only place the release number is written, and KARAKURI_COMMIT
 # is what stamps the build until the repository has a remote for goreleaser to
 # read the commit from.
+# The image's entrypoint logs in to ghcr.io with GITHUB_TOKEN. Run as the
+# host user there is no writable home, so DOCKER_CONFIG keeps that login in the
+# container's /tmp, which the container discards on exit.
 GORELEASER_RUN = docker run --rm \
 	--user $$(id -u):$$(id -g) \
+	-e DOCKER_CONFIG=/tmp/.docker \
 	$(RELEASE_MEMORY) \
 	-e GOFLAGS=-p=$(RELEASE_GO_PROCS) \
 	-e MACOS_NOTARIZE=$(MACOS_NOTARIZE) \
