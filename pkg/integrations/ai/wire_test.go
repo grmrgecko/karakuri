@@ -35,7 +35,7 @@ func TestOpenAIWireChatToolRoundTrip(t *testing.T) {
 		assert.EqualValues(t, 512, body["max_completion_tokens"],
 			"OpenAI proper takes max_completion_tokens; max_tokens is retired on new models")
 		assert.Equal(t, "high", body["reasoning_effort"], "chat-completions uses the documented reasoning_effort field")
-		assert.Equal(t, "conversation-1", body["prompt_cache_key"], "OpenAI buckets repeated conversation prefixes by the stable key")
+		assert.NotContains(t, body, "prompt_cache_key", "compatible servers may reject fields outside the older Chat Completions contract")
 		msgs := body["messages"].([]any)
 		require.Len(t, msgs, 4, "system + user + assistant tool call + tool result")
 		assert.Equal(t, "system", msgs[0].(map[string]any)["role"])
@@ -62,7 +62,7 @@ func TestOpenAIWireChatToolRoundTrip(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	w := &openaiWire{base: srv.URL + "/v1", key: "sk-test", maxTokensKey: "max_completion_tokens", promptCache: true}
+	w := &openaiWire{base: srv.URL + "/v1", key: "sk-test", maxTokensKey: "max_completion_tokens"}
 	resp, err := w.Chat(context.Background(), ChatRequest{
 		Model:           "gpt-test",
 		CacheKey:        "conversation-1",

@@ -35,6 +35,14 @@ Anthropic messages, Gemini generateContent) and a default address, so most new
 providers are data. The ChatGPT-account mode of the OpenAI provider uses the
 Codex backend's OAuth grant; the refresh token is stored in the encrypted
 connection settings and a rotated token is written back to the stored connection.
+API-key OpenAI connections chat over `POST /responses` (`openaiResponsesWire`), because
+newer models reject function tools with `reasoning_effort` on Chat Completions; model
+listing, embeddings, and window detection stay on the chat-completions wire. Both
+Responses wires share the input encoder and stream parser. Requests set `store: false`
+and the platform wire asks for `reasoning.encrypted_content`, so reasoning and function
+call items replay from opaque state: `openai-platform-responses` for the platform and
+`openai-responses` for Codex, keeping each wire's items away from the other. Structured
+output uses `text.format`.
 Readable reasoning on the chat-completions wire comes from `reasoning`,
 `reasoning_content`, or the text in OpenRouter's `reasoning_details`; that array is
 rebuilt from stream fragments and kept as opaque state. OpenAI receives a stable
@@ -76,7 +84,7 @@ parser formats are pdf/docx/odt; format selection reads declared MIME/path
 metadata and refuses content sniffing. Summarization caps calls at 64 and
 reduction rounds at eight.
 Gemini and Anthropic give positive thinking budgets precedence over effort. OpenAI
-chat-completions and ChatGPT-account requests send effort only. Anthropic omits
+chat-completions, OpenAI Responses, and ChatGPT-account requests send effort only. Anthropic omits
 temperature for reasoning requests and models that do not support it.
 
 Ingestion defaults to a 1200-byte chunk and 150-byte overlap, clamping overlap to zero

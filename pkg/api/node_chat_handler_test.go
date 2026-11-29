@@ -44,7 +44,7 @@ func setupNodeChat(t *testing.T, peer *httptest.Server, nodeType string, config 
 		})
 	}
 	connectionID := uuid.New()
-	raw, err := json.Marshal(map[string]any{"provider": "openai", "base_url": peer.URL + "/v1", "api_key": "fixture"})
+	raw, err := json.Marshal(map[string]any{"provider": "openai-compatible", "base_url": peer.URL + "/v1", "api_key": "fixture"})
 	require.NoError(t, err)
 	driver, err := ai.New(integrations.ConnModel{ID: connectionID, Kind: ai.KindAI, Config: raw}, integrations.Deps{Logger: zap.NewNop()})
 	require.NoError(t, err)

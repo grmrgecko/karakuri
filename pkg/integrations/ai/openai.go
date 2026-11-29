@@ -17,9 +17,6 @@ import (
 type openaiWire struct {
 	base string
 	key  string
-	// promptCache enables OpenAI-only request fields. Compatible servers may
-	// reject fields outside the older Chat Completions contract.
-	promptCache bool
 	// maxTokensKey names the response-cap parameter: max_completion_tokens on
 	// OpenAI proper, max_tokens on the compatible servers that predate the
 	// rename and reject it.
@@ -135,9 +132,6 @@ func (w *openaiWire) chatBody(req ChatRequest) map[string]any {
 	}
 	if req.ReasoningEffort != "" {
 		body["reasoning_effort"] = req.ReasoningEffort
-	}
-	if w.promptCache && req.CacheKey != "" {
-		body["prompt_cache_key"] = req.CacheKey
 	}
 	if req.JSONOutput {
 		if len(req.JSONSchema) > 0 {

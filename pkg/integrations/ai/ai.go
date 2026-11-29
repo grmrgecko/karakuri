@@ -90,10 +90,14 @@ func newWire(cfg Config, persistSecrets func(map[string]string) error) (wire, er
 				base: base, key: cfg.APIKey, maxTokensKey: maxTokensKey,
 			}}, nil
 		}
+		if cfg.Provider == ProviderOpenAI {
+			return &openaiResponsesWire{openaiWire: openaiWire{
+				base: base, key: cfg.APIKey, maxTokensKey: maxTokensKey,
+			}}, nil
+		}
 		return &openaiWire{
 			base: base, key: cfg.APIKey, maxTokensKey: maxTokensKey,
-			promptCache: cfg.Provider == ProviderOpenAI,
-			probeProps:  cfg.Provider == ProviderOpenAICompat,
+			probeProps: cfg.Provider == ProviderOpenAICompat,
 		}, nil
 	}
 }

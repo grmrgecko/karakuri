@@ -408,7 +408,7 @@ func (w *codexWire) chat(ctx context.Context, req ChatRequest, emit func(string)
 	body := map[string]any{
 		"model":               req.Model,
 		"instructions":        instructions,
-		"input":               codexInput(req.Messages),
+		"input":               responsesInput(req.Messages, opaqueCodexResponses),
 		"tool_choice":         "auto",
 		"parallel_tool_calls": false,
 		"store":               false,
@@ -416,14 +416,7 @@ func (w *codexWire) chat(ctx context.Context, req ChatRequest, emit func(string)
 		"include":             []any{},
 	}
 	if len(req.Tools) > 0 {
-		tools := make([]map[string]any, 0, len(req.Tools))
-		for _, t := range req.Tools {
-			tools = append(tools, map[string]any{
-				"type": "function", "name": t.Name, "description": t.Description,
-				"parameters": t.Schema, "strict": false,
-			})
-		}
-		body["tools"] = tools
+		body["tools"] = responsesTools(req.Tools)
 	}
 	if req.MaxTokens > 0 {
 		body["max_output_tokens"] = req.MaxTokens
@@ -438,25 +431,38 @@ func (w *codexWire) chat(ctx context.Context, req ChatRequest, emit func(string)
 		body["prompt_cache_key"] = req.CacheKey
 	}
 
+	headers := map[string]string{
+		"Authorization": "Bearer " + access,
+		"OpenAI-Beta":   "responses=experimental",
+		// The backend gates on the requesting application; this is Codex
+		// CLI's grant, so the wire identifies as it.
+		"originator": "codex_cli_rs",
+		"session_id": w.session,
+	}
+	if account != "" {
+		headers["chatgpt-account-id"] = account
+	}
+	return postResponses(ctx, w.base+"/responses", headers, body, emit, opaqueCodexResponses, "codex backend")
+}
+
+// postResponses sends one streamed Responses API request and assembles the
+// reply. Error statuses surface the provider's own message when it sends one.
+func postResponses(ctx context.Context, endpoint string, headers map[string]string, body map[string]any, emit func(string) error, opaqueKey, source string) (*ChatResponse, error) {
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("encoding request: %w", err)
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", w.base+"/responses", bytes.NewReader(encoded))
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(encoded))
 	if err != nil {
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "text/event-stream")
-	httpReq.Header.Set("Authorization", "Bearer "+access)
-	if account != "" {
-		httpReq.Header.Set("chatgpt-account-id", account)
+	for key, value := range headers {
+		if value != "" {
+			httpReq.Header.Set(key, value)
+		}
 	}
-	httpReq.Header.Set("OpenAI-Beta", "responses=experimental")
-	// The backend gates on the requesting application; this is Codex CLI's
-	// grant, so the wire identifies as it.
-	httpReq.Header.Set("originator", "codex_cli_rs")
-	httpReq.Header.Set("session_id", w.session)
 
 	resp, err := httpClient.Do(httpReq)
 	if err != nil {
@@ -470,13 +476,31 @@ func (w *codexWire) chat(ctx context.Context, req ChatRequest, emit func(string)
 		}
 		return nil, fmt.Errorf("%s", resp.Status)
 	}
-	return parseCodexStream(resp.Body, emit)
+	return parseResponsesStream(resp.Body, emit, opaqueKey, source)
 }
 
-// codexInput renders the conversation as Responses API input items: messages
-// with typed content parts, tool calls as function_call items, and tool
-// results as function_call_output items correlated by call_id.
-func codexInput(messages []Message) []any {
+// responsesTools renders tool definitions in the Responses API's flat
+// function shape.
+func responsesTools(defs []ToolDef) []map[string]any {
+	tools := make([]map[string]any, 0, len(defs))
+	for _, t := range defs {
+		tools = append(tools, map[string]any{
+			"type": "function", "name": t.Name, "description": t.Description,
+			"parameters": t.Schema, "strict": false,
+		})
+	}
+	return tools
+}
+
+// opaqueCodexResponses keys the Codex backend's replayed output items.
+const opaqueCodexResponses = "openai-responses"
+
+// responsesInput renders the conversation as Responses API input items:
+// messages with typed content parts, tool calls as function_call items, and
+// tool results as function_call_output items correlated by call_id. Raw
+// output items stored under opaqueKey replay in place of the normalized
+// tool calls.
+func responsesInput(messages []Message, opaqueKey string) []any {
 	items := make([]any, 0, len(messages))
 	for _, m := range messages {
 		switch m.Role {
@@ -492,7 +516,7 @@ func codexInput(messages []Message) []any {
 			}
 		case RoleAssistant:
 			replayed := false
-			if raw := m.OpaqueState["openai-responses"]; len(raw) > 0 {
+			if raw := m.OpaqueState[opaqueKey]; len(raw) > 0 {
 				var replay []json.RawMessage
 				if json.Unmarshal(raw, &replay) == nil {
 					for _, item := range replay {
@@ -541,10 +565,12 @@ func codexMessage(role, text string, images []Image) map[string]any {
 	return map[string]any{"type": "message", "role": role, "content": content}
 }
 
-// parseCodexStream assembles the response from the SSE events: completed
-// output items carry the text and tool calls, response.completed the usage,
-// and response.failed the provider's own reason.
-func parseCodexStream(body io.Reader, emit func(string) error) (*ChatResponse, error) {
+// parseResponsesStream assembles the response from the SSE events: completed
+// output items carry the text and tool calls, response.completed or
+// response.incomplete the usage, and response.failed the provider's own
+// reason. Reasoning and function_call items are kept under opaqueKey for
+// replay; source prefixes stream failures.
+func parseResponsesStream(body io.Reader, emit func(string) error, opaqueKey, source string) (*ChatResponse, error) {
 	out := &ChatResponse{}
 	var text strings.Builder
 	var summaries []string
@@ -552,6 +578,7 @@ func parseCodexStream(body io.Reader, emit func(string) error) (*ChatResponse, e
 	var providerEvents []json.RawMessage
 	providerBytes := 0
 	completed := false
+	stopReason := ""
 
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 64<<10), maxResponseBytes)
@@ -593,6 +620,9 @@ func parseCodexStream(body io.Reader, emit func(string) error) (*ChatResponse, e
 				Error struct {
 					Message string `json:"message"`
 				} `json:"error"`
+				IncompleteDetails struct {
+					Reason string `json:"reason"`
+				} `json:"incomplete_details"`
 			} `json:"response"`
 			Message string `json:"message"`
 		}
@@ -639,7 +669,15 @@ func parseCodexStream(body io.Reader, emit func(string) error) (*ChatResponse, e
 					}
 				}
 			}
-		case "response.completed":
+		case "response.completed", "response.incomplete":
+			if event.Type == "response.incomplete" {
+				// A response cut short by max_output_tokens reports the
+				// chat-completions "length" reason; others keep their own.
+				stopReason = event.Response.IncompleteDetails.Reason
+				if stopReason == "max_output_tokens" || stopReason == "" {
+					stopReason = "length"
+				}
+			}
 			out.Usage.InputTokens = event.Response.Usage.InputTokens
 			out.Usage.OutputTokens = event.Response.Usage.OutputTokens
 			out.Usage.CachedInputTokens = event.Response.Usage.InputDetails.CachedTokens
@@ -650,10 +688,10 @@ func parseCodexStream(body io.Reader, emit func(string) error) (*ChatResponse, e
 			if msg == "" {
 				msg = "response failed"
 			}
-			return nil, fmt.Errorf("codex backend: %s", msg)
+			return nil, fmt.Errorf("%s: %s", source, msg)
 		case "error":
 			if event.Message != "" {
-				return nil, fmt.Errorf("codex backend: %s", event.Message)
+				return nil, fmt.Errorf("%s: %s", source, event.Message)
 			}
 		}
 	}
@@ -667,12 +705,15 @@ func parseCodexStream(body io.Reader, emit func(string) error) (*ChatResponse, e
 	out.ReasoningSummary = joinReasoningSummary(summaries)
 	if raw, err := json.Marshal(replay); err == nil {
 		if raw = boundedOpaque(raw); raw != nil && len(replay) > 0 {
-			out.OpaqueState = map[string]json.RawMessage{"openai-responses": raw}
+			out.OpaqueState = map[string]json.RawMessage{opaqueKey: raw}
 		}
 	}
-	if len(out.ToolCalls) > 0 {
+	switch {
+	case len(out.ToolCalls) > 0:
 		out.StopReason = "tool_calls"
-	} else {
+	case stopReason != "":
+		out.StopReason = stopReason
+	default:
 		out.StopReason = "stop"
 	}
 	if raw, err := json.Marshal(providerEvents); err == nil {

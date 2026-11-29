@@ -215,7 +215,7 @@ func TestCodexWireChat(t *testing.T) {
 	assert.Equal(t, 4, resp.Usage.CacheWriteInputTokens)
 	assert.Equal(t, "checked manual\n\nfound fuse box", resp.ReasoningSummary,
 		"only summary_text entries become displayable reasoning")
-	replay := codexInput([]Message{{Role: RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls, OpaqueState: resp.OpaqueState}})
+	replay := responsesInput([]Message{{Role: RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls, OpaqueState: resp.OpaqueState}}, opaqueCodexResponses)
 	require.Len(t, replay, 3, "raw reasoning and function call replay beside the normalized text message")
 	var reasoning, functionCall map[string]any
 	require.NoError(t, json.Unmarshal(replay[0].(json.RawMessage), &reasoning))

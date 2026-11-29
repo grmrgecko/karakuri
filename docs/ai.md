@@ -17,7 +17,7 @@ picker.
 
 | Provider | For | Notes |
 | --- | --- | --- |
-| OpenAI | api.openai.com, or a ChatGPT subscription | API key, or ChatGPT account sign-in (below). |
+| OpenAI | api.openai.com, or a ChatGPT subscription | API key, or ChatGPT account sign-in (below). A custom Base URL must serve the Responses API (`/responses`); use OpenAI-compatible server for endpoints that only offer chat completions. |
 | OpenAI-compatible server | LM Studio, llama-swap, vLLM, LocalAI, OpenRouter (`https://openrouter.ai/api/v1`) | Base URL required, including the version prefix (`http://localhost:1234/v1`). Key optional. |
 | Anthropic | api.anthropic.com | API key required. No embeddings API. |
 | Google Gemini | generativelanguage.googleapis.com | API key required. |

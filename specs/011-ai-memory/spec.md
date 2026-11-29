@@ -205,7 +205,9 @@ oversized request with a context-overflow error.
 - **FR-018**: The system MUST retain provider-specific continuation and opaque reasoning
   replay data. Reasoning effort MUST map to the provider's request field; positive
   thinking budgets MUST take precedence over effort for Gemini and Anthropic, while
-  chat-completions and ChatGPT-account requests carry effort only. Anthropic requests
+  chat-completions, OpenAI, and ChatGPT-account requests carry effort only. OpenAI
+  API-key connections MUST chat over the Responses API, which accepts function tools
+  with reasoning effort, and MUST replay encrypted reasoning only to that wire. Anthropic requests
   MUST omit temperature while reasoning is enabled or the selected model excludes it.
 - **FR-019**: Query embedding MUST have a ten-second budget and fall back to keyword
   scoring on failure. Background embedding MUST use a bounded 4096-item queue and
