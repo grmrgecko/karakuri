@@ -10,10 +10,13 @@
 ARG GO_CROSS_VERSION=v1.26.5
 FROM ghcr.io/goreleaser/goreleaser-cross:${GO_CROSS_VERSION}
 
-RUN dpkg --add-architecture arm64 && \
+# Both architectures are named, because the image's native one is the host's:
+# on an arm64 host a bare libasound2-dev would leave amd64 without headers.
+RUN dpkg --add-architecture amd64 && \
+    dpkg --add-architecture arm64 && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-        libasound2-dev \
+        libasound2-dev:amd64 \
         libasound2-dev:arm64 \
         zip && \
     rm -rf /var/lib/apt/lists/*

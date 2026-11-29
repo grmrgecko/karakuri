@@ -561,7 +561,9 @@ PLUGIN_CGO = $(shell for p in $(PLUGIN_BINS); do \
 # artifacts run on: a plugin built against it failed to start on Debian stable
 # with a GLIBCXX version error, in the container image and on any host older
 # than the builder. What stays dynamic is the C library and the one the plugin
-# is actually for.
+# is actually for. Both architectures name their compiler, because the cross
+# image's entrypoint defaults CC to the host's own, and on an arm64 host that
+# compiler rejects the amd64 build.
 .PHONY: release-config
 release-config:
 	@printf "==> Generating release config...\n"
@@ -576,7 +578,7 @@ release-config:
 	        printf '    mod_timestamp: "{{ .CommitTimestamp }}"\n    flags: [-trimpath]\n    ldflags: *ldflags\n    hooks: *macos_sign\n'; \
 	        case " $$cgo " in \
 	          *" $$p "*) \
-	            printf '    env: [CGO_ENABLED=1, "%s"]\n    goos: [linux]\n    goarch: *server_goarch\n' "$$cgo_ldflags"; \
+	            printf '    env: [CGO_ENABLED=1, "%s", CC=x86_64-linux-gnu-gcc, CXX=x86_64-linux-gnu-g++]\n    goos: [linux]\n    goarch: *server_goarch\n' "$$cgo_ldflags"; \
 	            printf '    overrides:\n      - goos: linux\n        goarch: arm64\n'; \
 	            printf '        env: [CGO_ENABLED=1, "%s", CC=aarch64-linux-gnu-gcc, CXX=aarch64-linux-gnu-g++]\n' "$$cgo_ldflags" ;; \
 	          *) \
