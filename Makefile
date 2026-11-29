@@ -478,12 +478,15 @@ MACOS_NOTARIZE      ?= 1
 # VERSION file the only place the release number is written, and KARAKURI_COMMIT
 # is what stamps the build until the repository has a remote for goreleaser to
 # read the commit from.
-# The image's entrypoint logs in to ghcr.io with GITHUB_TOKEN. Run as the
-# host user there is no writable home, so DOCKER_CONFIG keeps that login in the
-# container's /tmp, which the container discards on exit.
+# The image's entrypoint logs in to ghcr.io with GITHUB_TOKEN and runs git
+# config --global, both of which write to the home directory. Run as the host
+# user the container has no writable home, so HOME is the container's /tmp,
+# discarded on exit. XDG_CACHE_HOME keeps the Go build cache on the mounted
+# /.cache, where the homeless default put it.
 GORELEASER_RUN = docker run --rm \
 	--user $$(id -u):$$(id -g) \
-	-e DOCKER_CONFIG=/tmp/.docker \
+	-e HOME=/tmp \
+	-e XDG_CACHE_HOME=/.cache \
 	$(RELEASE_MEMORY) \
 	-e GOFLAGS=-p=$(RELEASE_GO_PROCS) \
 	-e MACOS_NOTARIZE=$(MACOS_NOTARIZE) \
