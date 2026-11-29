@@ -518,7 +518,9 @@ func (d *Driver) Subscribe(universe int, handler func(ReceiveEvent)) (func(), er
 		recv := d.recv
 		d.mu.Unlock()
 		if !remaining && recv != nil {
-			recv.LeaveUniverse(u)
+			if err := sacnGroup(recv.LeaveUniverse, u); err != nil {
+				d.log.Debug("sacn multicast leave failed", zap.Uint16("universe", u), zap.Error(err))
+			}
 		}
 	}, nil
 }
@@ -553,7 +555,25 @@ func (d *Driver) ensureReceiver(u uint16) error {
 		recv.Start()
 		d.recv = recv
 	}
-	d.recv.JoinUniverse(u)
+	// Unicast frames reach the bound socket without the group, so a host
+	// with no multicast route still receives them.
+	if err := sacnGroup(d.recv.JoinUniverse, u); err != nil {
+		d.log.Error("sacn multicast join failed; only unicast frames will arrive",
+			zap.Uint16("universe", u), zap.Error(err))
+	}
+	return nil
+}
+
+// sacnGroup runs a go-sacn multicast join or leave and returns its failure as
+// an error. The library panics when the kernel refuses the group, as macOS
+// does on a socket bound to the loopback, which would crash the plugin.
+func sacnGroup(op func(uint16), u uint16) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%v", r)
+		}
+	}()
+	op(u)
 	return nil
 }
 
