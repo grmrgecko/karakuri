@@ -3,6 +3,7 @@ package exec
 import (
 	"context"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -34,12 +35,16 @@ func TestCommandResolvesInterpreter(t *testing.T) {
 	assert.Equal(t, path, cmd.Path,
 		"a path the kernel can read is left to the kernel, so the whole shebang line applies")
 
+	// The expected program is whatever PATH finds first: /usr/bin/python3 on
+	// most Linux hosts, /opt/homebrew/bin/python3 on a Homebrew Mac.
+	python, err := osexec.LookPath("python3")
+	require.NoError(t, err, "the host needs python3 on PATH")
 	sb, ok = parseShebang("#!python3\nprint(1)")
 	require.True(t, ok)
 	cmd, err = command(ctx, sb, ok, path)
 	require.NoError(t, err, "a bare name must resolve on PATH with nothing configured")
-	assert.Equal(t, "/usr/bin/python3", cmd.Path)
-	assert.Equal(t, []string{"/usr/bin/python3", path}, cmd.Args)
+	assert.Equal(t, python, cmd.Path)
+	assert.Equal(t, []string{python, path}, cmd.Args)
 
 	sb, ok = parseShebang("#!/usr/bin/env nosuchinterp\n")
 	require.True(t, ok)
