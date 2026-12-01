@@ -76,11 +76,20 @@
 
 <style>
   .code-surface {
+    display: flex;
+    flex-direction: column;
     flex: 1;
     min-height: 0;
     overflow: hidden;
     border-radius: 6px;
     border: 1px solid var(--theme-surface1, #45475a);
     background-color: var(--theme-crust, #11111b);
+  }
+
+  /* CodeSurface sizes the editor as a flex item so it scrolls inside hosts that
+     cap only max-height, where a percentage height would not resolve. */
+  .code-surface :global(.cm-editor) {
+    flex: 1;
+    min-height: 0;
   }
 </style>

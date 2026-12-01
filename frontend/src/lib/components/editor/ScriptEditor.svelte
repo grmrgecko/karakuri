@@ -437,6 +437,8 @@
   }
 
   .script-surface {
+    display: flex;
+    flex-direction: column;
     flex: 1;
     min-height: 420px;
     border-radius: 6px;
@@ -445,9 +447,13 @@
     overflow: hidden;
   }
 
-  /* CodeMirror renders into this container and manages its own scrolling. */
+  /* CodeMirror renders into this container and manages its own scrolling. The
+     editor fills the surface as a flex item because the modal has only a
+     max-height, so a percentage height never resolves and the editor would grow
+     to the full document and be clipped instead of scrolling. */
   .script-surface :global(.cm-editor) {
-    height: 100%;
+    flex: 1;
+    min-height: 0;
   }
 
   .script-actions {
