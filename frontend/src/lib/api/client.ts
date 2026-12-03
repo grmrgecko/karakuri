@@ -57,6 +57,7 @@ class ApiClient {
   private baseUrl: string;
   private token: string | null = null;
   private renderMode = false;
+  private readonly embeddedDashboard: boolean;
   // refreshing is the refresh in flight, shared by every caller that needs
   // one at the same moment, such as a request's 401 and the socket's
   // auth_expired.
@@ -66,13 +67,14 @@ class ApiClient {
   constructor(baseUrl = '/api') {
     this.baseUrl = baseUrl;
     this.token = localStorage.getItem('access_token');
+    this.embeddedDashboard = typeof window !== 'undefined' && window.location.pathname.startsWith('/embed/dashboard/');
 
     // Render mode: the headless browser opens a dashboard with a render token
     // in the URL, because a page it navigates to cannot be handed a header.
     // The token is a viewer grant for that one dashboard and lives as long as
     // the render does, so it is used and never stored: a render must not leave
     // a session behind in the profile it ran in.
-    if (!this.token && typeof window !== 'undefined') {
+    if (!this.token && typeof window !== 'undefined' && !this.embeddedDashboard) {
       const urlToken = new URLSearchParams(window.location.search).get('token');
       if (urlToken) {
         this.token = urlToken;
@@ -184,7 +186,8 @@ class ApiClient {
       }
       this.setToken(null);
       this.setRefreshToken(null);
-      window.location.href = '/login';
+      if (this.embeddedDashboard) window.location.reload();
+      else window.location.href = '/login';
       throw { code: 'UNAUTHORIZED', message: 'Session expired' };
     }
 

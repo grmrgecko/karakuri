@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/cors"
+	"github.com/google/uuid"
 	"github.com/grmrgecko/karakuri/internal/config"
 	"github.com/grmrgecko/karakuri/internal/resources"
 	"github.com/grmrgecko/karakuri/pkg/api"
@@ -88,9 +89,26 @@ func newRouter(log *zap.Logger) nethttp.Handler {
 	r.Handle("/widgets/{package}/*", widgetAssetHandler())
 
 	// The web interface is embedded in the binary.
-	r.Handle("/*", frontendHandler(log, embeddedFrontend()))
+	r.Handle("/*", dashboardFrameHeaders(config.C.Security.HomeAssistantOrigin, frontendHandler(log, embeddedFrontend())))
 
 	return r
+}
+
+// dashboardFrameHeaders permits framing only the dedicated, UUID-addressed dashboard view.
+func dashboardFrameHeaders(origin string, next nethttp.Handler) nethttp.Handler {
+	if origin == "" {
+		return next
+	}
+	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		id, matches := strings.CutPrefix(r.URL.EscapedPath(), "/embed/dashboard/")
+		if matches && len(id) == 36 {
+			if _, err := uuid.Parse(id); err == nil {
+				w.Header().Del("X-Frame-Options")
+				w.Header().Add("Content-Security-Policy", "frame-ancestors "+origin)
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // corsHandler builds the CORS middleware from server.cors_origins, a

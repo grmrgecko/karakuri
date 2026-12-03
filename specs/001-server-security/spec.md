@@ -165,6 +165,10 @@ failed action.
   form MUST edit the limit with the same permission list a role uses, completing typed
   paths against the registered permissions the creator holds.
 
+- **FR-021**: The server MUST deny framing by default. An explicit Home Assistant
+  browser origin MAY frame only the dedicated embedded dashboard view. The
+  setting MUST reject wildcards and non-origin URLs.
+
 ### Key entities
 
 - User, group, role, and assignment: identities and the explicit permissions they

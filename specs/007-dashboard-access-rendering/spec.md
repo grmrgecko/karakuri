@@ -6,7 +6,8 @@
 **Input**: Share panels without exposing unrelated devices or owner credentials, and
 render the same scoped view as images or documents. Let the render page list and
 generate API keys that only open one dashboard's render URLs, and put a chosen key
-into the copied render, embed, and schedule addresses.
+into the copied render, embed, and schedule addresses. Let Home Assistant users
+pin live dashboard views and open the Karakuri flow list from its sidebar.
 
 ## User scenarios and testing
 
@@ -81,6 +82,24 @@ with the job credential.
    no API route.
 4. **Given** a render key, **When** its owner loses view access to the dashboard or
    deletes the key, **Then** URLs carrying it stop working.
+
+### User story 4: Open Karakuri from Home Assistant (Priority: P2)
+
+A Home Assistant administrator pins a deployed dashboard and provides a shortcut to flows.
+
+**Independent test**: Pin a deployed dashboard as a Home Assistant Webpage dashboard
+and configure the Karakuri Flows sidebar shortcut.
+
+**Acceptance scenarios**:
+
+1. **Given** an allowed Home Assistant origin and a deployed dashboard, **When** the
+   administrator adds the dashboard's link as a sidebar Webpage dashboard, **Then**
+   opening it shows the live deployed view with its normal Karakuri access rules.
+2. **Given** a Home Assistant sidebar configured with the Karakuri Flows shortcut,
+   **When** the user selects it below Settings, **Then** the Karakuri flow list opens
+   in a new tab.
+3. **Given** no framing opt-in or an unrelated ancestor origin, **When** it attempts
+   to frame the dashboard, **Then** the browser refuses to display it.
 
 ### Edge cases
 
@@ -182,6 +201,14 @@ with the job credential.
   widget handlers as a reading. A widget whose live data is refused keeps what it read
   over HTTP, or shows its own error, in the browser and in renders alike.
 
+- **FR-023**: The share page MUST offer a stable, credential-free Home Assistant
+  URL for a deployed dashboard. Its embedded view MUST omit app navigation and
+  draft layouts, and use existing Karakuri sign-in and dashboard access.
+- **FR-024**: A Home Assistant administrator MUST be able to pin and unpin the
+  embedded view using Home Assistant's Webpage dashboard controls. The guide MUST
+  provide the sidebar configuration for a Karakuri Flows link directly below
+  Settings that opens the flow list in a new tab.
+
 ### Key entities
 
 - Dashboard share and scope: access level and layout-derived read/write bindings.
@@ -204,6 +231,9 @@ with the job credential.
   longer opens its view.
 - **SC-005**: A render key opens its private dashboard's render URL and schedule URL, and
   is refused by another dashboard's render URL and by every `/api` route in the fixture.
+
+- **SC-006**: A deployed dashboard opens from a Home Assistant sidebar pin and
+  keeps its existing access rules. The Karakuri Flows shortcut opens a separate tab.
 
 ## Assumptions and scope
 

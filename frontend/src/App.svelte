@@ -2,7 +2,7 @@
   import { Router, Route } from 'svelte-routing';
   import { onMount } from 'svelte';
   import { api } from './lib/api/client';
-  import { auth } from './lib/stores/auth';
+  import { auth, isAuthenticated } from './lib/stores/auth';
   import { websocket } from './lib/stores/websocket';
   import { themes } from './lib/stores/themes';
   import { initWidgetBridge } from './lib/widgetBridge';
@@ -27,6 +27,7 @@
   import BrowserPrompt from './routes/BrowserPrompt.svelte';
 
   const isBrowserPrompt = window.location.pathname === '/prompt';
+  const embeddedDashboardId = window.location.pathname.match(/^\/embed\/dashboard\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i)?.[1];
 
   let initialized = $state(false);
 
@@ -73,6 +74,13 @@
   <div class="flex items-center justify-center min-h-screen">
     <div class="animate-pulse text-text-muted text-lg">Loading...</div>
   </div>
+{:else if embeddedDashboardId}
+  <ConfirmDialog />
+  <main class="flex-1 min-h-0 overflow-y-auto">
+    {#key $isAuthenticated}
+      <DashboardView id={embeddedDashboardId} embedded />
+    {/key}
+  </main>
 {:else}
   <ConfirmDialog />
   <Router>

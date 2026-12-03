@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/grmrgecko/karakuri/internal/resources"
@@ -48,6 +50,8 @@ type SecurityConfig struct {
 	RefreshExpiry int    `mapstructure:"refresh_expiry"`
 	BcryptCost    int    `mapstructure:"bcrypt_cost"`
 	EncryptionKey string `mapstructure:"encryption_key"`
+	// HomeAssistantOrigin allows this origin to frame deployed dashboard views.
+	HomeAssistantOrigin string `mapstructure:"home_assistant_origin"`
 	// MaxUploadSize bounds a single dashboard widget upload in bytes.
 	MaxUploadSize int64 `mapstructure:"max_upload_size"`
 }
@@ -236,6 +240,7 @@ func setDefaults() {
 	viper.SetDefault("security.jwt_expiry", 3600)
 	viper.SetDefault("security.refresh_expiry", 86400)
 	viper.SetDefault("security.bcrypt_cost", 12)
+	viper.SetDefault("security.home_assistant_origin", "")
 	viper.SetDefault("security.encryption_key", "")
 	viper.SetDefault("security.max_upload_size", 1073741824)
 
@@ -329,11 +334,34 @@ func Load() error {
 	if err := viper.Unmarshal(&cfg); err != nil {
 		return fmt.Errorf("failed to unmarshal config: %w", err)
 	}
+	cfg.Security.HomeAssistantOrigin = strings.TrimSpace(cfg.Security.HomeAssistantOrigin)
+	if origin := cfg.Security.HomeAssistantOrigin; origin != "" {
+		origin = strings.TrimSuffix(origin, "/")
+		if !validHomeAssistantOrigin(origin) {
+			return errors.New("security.home_assistant_origin must be an HTTP or HTTPS origin using a hostname or IPv4 address, without a path, credentials, query, or fragment")
+		}
+		cfg.Security.HomeAssistantOrigin = origin
+	}
 
 	cfg.applyDerivedDefaults()
 
 	C = &cfg
 	return nil
+}
+
+var frameOriginPattern = regexp.MustCompile(`^https?://[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.?(?::([0-9]+))?$`)
+
+// validHomeAssistantOrigin checks that an origin is safe to use in frame-ancestors.
+func validHomeAssistantOrigin(origin string) bool {
+	parts := frameOriginPattern.FindStringSubmatch(origin)
+	if parts == nil {
+		return false
+	}
+	if parts[1] == "" {
+		return true
+	}
+	port, err := strconv.ParseUint(parts[1], 10, 16)
+	return err == nil && port > 0
 }
 
 // applyDerivedDefaults fills in paths that depend on the data directory

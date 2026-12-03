@@ -7,6 +7,7 @@
   import type { SuggestedUser, SuggestedGroup } from '../lib/stores/shareSuggestions';
   import type { ApiError } from '../lib/api/client';
   import Autocomplete from '../lib/components/Autocomplete.svelte';
+  import { copyText } from '../lib/utils/copyText';
 
   let { id }: { id: string } = $props();
 
@@ -14,6 +15,12 @@
   let shares: DashboardAccess[] = $state([]);
   let loading = $state(true);
   let shareError = $state('');
+  let embedCopyStatus = $state('');
+  let embedURL = $derived(new URL(`/embed/dashboard/${id}`, window.location.origin).href);
+
+  async function copyEmbedURL() {
+    embedCopyStatus = (await copyText(embedURL)) ? 'URL copied.' : 'Copy the URL from the field.';
+  }
 
   // Type selector and autocomplete state.
   let shareType = $state<'user' | 'group'>('user');
@@ -150,6 +157,18 @@
       <Link to="/dashboards"><i class="la la-arrow-left text-lg"></i></Link>
       <h1 class="text-2xl font-bold">Share "{dashboard.name}"</h1>
     </div>
+
+    {#if dashboard.deployed_version > 0}
+      <section class="mb-6">
+        <h2 class="text-sm font-medium mb-2">Home Assistant</h2>
+        <p class="text-sm mb-2">Use this URL in a Home Assistant Webpage dashboard.</p>
+        <div class="flex gap-2">
+          <input class="input min-w-0 flex-1" aria-label="Home Assistant dashboard URL" readonly value={embedURL} />
+          <button class="btn btn-secondary shrink-0" onclick={copyEmbedURL}>Copy URL</button>
+        </div>
+        <p class="text-sm mt-1" role="status">{embedCopyStatus}</p>
+      </section>
+    {/if}
 
     <!-- Current shares -->
     {#if shares.length > 0}

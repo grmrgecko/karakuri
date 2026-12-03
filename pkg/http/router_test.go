@@ -5,8 +5,45 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/grmrgecko/karakuri/pkg/middleware"
 	"github.com/stretchr/testify/assert"
 )
+
+// TestDashboardFrameHeaders verifies that only the dedicated view can be framed.
+func TestDashboardFrameHeaders(t *testing.T) {
+	const origin = "https://ha.example.com:8123"
+	const id = "9074196b-59d9-42f5-9ca9-9bc5c977f071"
+	for _, tc := range []struct {
+		path   string
+		origin string
+		allow  bool
+	}{
+		{"/embed/dashboard/" + id, origin, true},
+		{"/embed/dashboard/" + id + "?view=draft", origin, true},
+		{"/embed/dashboard/" + id, "", false},
+		{"/embed/dashboard/" + id + "/edit", origin, false},
+		{"/embed%2Fdashboard/" + id, origin, false},
+		{"/embed/dashboard/slug", origin, false},
+		{"/dashboard/" + id, origin, false},
+		{"/flows", origin, false},
+		{"/login", origin, false},
+	} {
+		t.Run(tc.path+" origin="+tc.origin, func(t *testing.T) {
+			h := middleware.SecurityHeaders(dashboardFrameHeaders(tc.origin, nethttp.HandlerFunc(func(w nethttp.ResponseWriter, _ *nethttp.Request) {
+				w.WriteHeader(nethttp.StatusOK)
+			})))
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(nethttp.MethodGet, tc.path, nil))
+			if tc.allow {
+				assert.Empty(t, rec.Header().Get("X-Frame-Options"))
+				assert.Equal(t, "frame-ancestors "+origin, rec.Header().Get("Content-Security-Policy"))
+			} else {
+				assert.Equal(t, "DENY", rec.Header().Get("X-Frame-Options"))
+				assert.Empty(t, rec.Header().Get("Content-Security-Policy"))
+			}
+		})
+	}
+}
 
 // TestCORSOriginsIsAList locks server.cors_origins as a comma-separated list,
 // the form server.trusted_proxies beside it takes. The whole setting was

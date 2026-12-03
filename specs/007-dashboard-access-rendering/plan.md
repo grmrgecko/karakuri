@@ -109,6 +109,17 @@ the author gives, deletes one, remembers the key in use per dashboard in local
 storage, and appends `token` to the copied render, embed, and schedule addresses. `TestRenderKeyOpensOnlyItsDashboardRender` pins the
 contract.
 
+Home Assistant pinning uses its native Webpage dashboard type and sidebar toggle.
+The dashboard share page supplies a stable `/embed/dashboard/<uuid>` address
+without a token. The SPA mounts the existing deployed dashboard view without
+navigation, ignores draft selection and URL credentials there, and asks the
+viewer to sign in to Karakuri if a dashboard is unavailable anonymously.
+Karakuri checks access with the same API and live subscriptions as a direct
+visit. An undeployed dashboard displays an unavailable message. Removing a pin
+only changes Home Assistant's dashboard settings. The flow shortcut uses Custom
+Sidebar's fixed bottom group and external link target. Home Assistant owns both
+placements. No database, identity, or credential format changes.
+
 ## Constitution check
 
 - Keep the authorization and failure boundaries described above explicit.
@@ -124,6 +135,10 @@ Run `make dev TARGET=server` and `make test TARGET=server`. Dashboard scope, top
 render job, and API tests check the authorization matrix, forbidden HA targets, and
 token lifecycle. Rendering changes require real Chromium previews at the requested
 viewport. UI sharing changes also need frontend checks and browser verification.
+
+For Home Assistant, verify configured and unconfigured framing headers, a logged-out
+private view, a deployed view opened in the Webpage dashboard, and removal from the
+sidebar. Verify the new-tab shortcut below Settings with Custom Sidebar enabled.
 
 These are the acceptance checks for changes to this feature. They do not claim
 that every live scenario ran while the baseline documents were written.

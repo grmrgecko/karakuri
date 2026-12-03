@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 // both exist before it is imported. vi.hoisted runs above the imports.
 const storage = vi.hoisted(() => {
   const items = new Map<string, string>();
-  const page = { location: { href: '/', search: '', protocol: 'http:' } };
+  const page = { location: { href: '/', pathname: '/', search: '', protocol: 'http:' } };
   globalThis.localStorage = {
     getItem: (k: string) => items.get(k) ?? null,
     setItem: (k: string, v: string) => void items.set(k, v),
@@ -15,6 +15,23 @@ const storage = vi.hoisted(() => {
 });
 
 import { api } from './client';
+
+describe('embedded dashboard credentials', () => {
+  it('ignores credentials supplied in the embed URL', async () => {
+    vi.resetModules();
+    storage.items.clear();
+    storage.page.location.pathname = '/embed/dashboard/9074196b-59d9-42f5-9ca9-9bc5c977f071';
+    storage.page.location.search = '?token=not-a-session';
+    try {
+      const { api: embeddedApi } = await import('./client');
+      expect(embeddedApi.getToken()).toBeNull();
+      expect(embeddedApi.isRenderMode()).toBe(false);
+    } finally {
+      storage.page.location.pathname = '/';
+      storage.page.location.search = '';
+    }
+  });
+});
 
 // A reverse proxy answers 502 or 503 while the service restarts. A request
 // whose access token had expired then got that answer from /auth/refresh,

@@ -3,6 +3,7 @@
   import { dashboards } from '../lib/stores/dashboards';
   import { themes } from '../lib/stores/themes';
   import { api } from '../lib/api/client';
+  import { isAuthenticated } from '../lib/stores/auth';
   import { setDashboardContext } from '../lib/dashboardContext';
   import { widgetRect, DEFAULT_ROW_HEIGHT } from '../lib/grid';
   import { computeRegions } from '../lib/dashboardLayout';
@@ -48,9 +49,10 @@
   import TimeRangePicker from '../lib/components/TimeRangePicker.svelte';
   import RegionLayout from '../lib/components/RegionLayout.svelte';
   import DashboardAlerts from '../lib/components/DashboardAlerts.svelte';
+  import Login from './Login.svelte';
   import type { Condition, Dashboard, DashboardWidget, LiveState, ResolvedVariables } from '../lib/stores/dashboards';
 
-  let { id }: { id: string } = $props();
+  let { id, embedded = false }: { id: string; embedded?: boolean } = $props();
 
   let dashboard = $state<Dashboard | null>(null);
   let containerEl = $state<HTMLDivElement | undefined>(undefined);
@@ -117,6 +119,7 @@
   // and after that the latest of the viewer's pick and a dashboard-wide change
   // wins, unless the address pins the variable.
   const search = new URLSearchParams(window.location.search);
+  let draft = $derived(!embedded && search.get('view') === 'draft');
   const pins = pinnedNames(search);
   // resolved holds the server's resolution, which is what query options and
   // followed entities come from; until it arrives the stored list stands in.
@@ -189,7 +192,7 @@
   async function refreshVariables(adopt: boolean, dependents: string[] = []) {
     if (!dashboard) return;
     const before = sharedValues(variableDefs, live, followed);
-    const next = await loadVariables(dashboard.id, search.get('view') === 'draft', dashboard.display?.variables ?? [], variableValues);
+    const next = await loadVariables(dashboard.id, draft, dashboard.display?.variables ?? [], variableValues);
     resolved = next;
     followed = next.followed;
     if (adopt) adoptShared(before, sharedValues(next.variables, live, followed));
@@ -374,7 +377,8 @@
 
   async function load() {
     await themes.list();
-    dashboard = await dashboards.get(id, new URLSearchParams(window.location.search).get('view') === 'draft' ? 'draft' : 'deployed');
+    const loaded = await dashboards.get(id, draft ? 'draft' : 'deployed');
+    dashboard = embedded && !loaded?.deployed_version ? null : loaded;
     publishOperate(dashboard?.can_operate !== false);
     // Widgets ask the host for the data their config names and know nothing
     // about permissions; naming the dashboard is what lets the server answer a
@@ -537,9 +541,11 @@
     <div class="flex items-center justify-center flex-1 text-text-muted">
       Loading dashboard...
     </div>
+  {:else if !dashboard && embedded && !$isAuthenticated}
+    <Login stayOnPage />
   {:else if !dashboard}
     <div class="flex items-center justify-center flex-1 text-text-muted">
-      Dashboard not found.
+      {embedded ? 'Deployed dashboard unavailable.' : 'Dashboard not found.'}
     </div>
   {:else}
     {#if barPickers.length > 0}

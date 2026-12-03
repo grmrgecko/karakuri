@@ -20,13 +20,14 @@ area and label triggers place those changes correctly.
 
 ## Open Karakuri from the sidebar
 
-Use **Custom Sidebar** to put a **Karakuri** shortcut directly below
-**Settings**. The shortcut opens Karakuri's flow list in a new tab. Install
-the plugin and set up its configuration file using the
-[Custom Sidebar instructions](https://elchininet.github.io/custom-sidebar/installation).
+Use **Custom Sidebar** to put a **Karakuri Flows** shortcut directly below
+**Settings**. The shortcut opens Karakuri's flow list in a new tab. Follow the
+plugin's installation and configuration guides for your Home Assistant version.
+[Installation](https://elchininet.github.io/custom-sidebar/installation) ·
+[Configuration file](https://elchininet.github.io/custom-sidebar/configuration/configuration-file)
 
 Add these entries to the plugin's `order` list in the order shown. If Settings
-is already in the list, put Karakuri immediately after it. If the existing
+is already in the list, put Karakuri Flows immediately after it. If the existing
 entries use numeric `order` values, give Karakuri the next position and adjust
 any entries that follow it. Replace the example URL with the address you use
 to reach Karakuri.
@@ -37,7 +38,7 @@ order:
     match: href
     exact: true
     bottom: true
-  - item: Karakuri
+  - item: Karakuri Flows
     new_item: true
     bottom: true
     icon: mdi:source-branch
@@ -46,6 +47,32 @@ order:
 ```
 
 Reload Home Assistant in your browser after saving the sidebar configuration.
+
+## Pin a Karakuri dashboard
+
+In Karakuri's server configuration, set the origin you use to open Home
+Assistant in your browser. Include the scheme and any non-default port, then
+restart Karakuri. Use a hostname for Home Assistant if it runs on IPv6.
+
+```yaml
+security:
+  home_assistant_origin: https://ha.example.com
+```
+
+1. Deploy the dashboard in Karakuri. Open its **Share** page and select
+   **Copy URL** under **Home Assistant**.
+2. In Home Assistant, open **Settings → Dashboards → Add dashboard → Webpage**.
+   Paste the URL and select **Next**.
+3. Name the dashboard, enable **Add to sidebar**, and select **Create**.
+
+Open the pin and sign in to Karakuri if prompted. Dashboard sharing and control
+permissions still apply. If Home Assistant uses HTTPS, the dashboard URL must
+also use HTTPS. Browsers can keep the embedded Karakuri session separate from
+an ordinary Karakuri tab. For authenticated media, use the same site for both
+services, such as `ha.example.com` and `karakuri.example.com` over HTTPS.
+
+To unpin it, edit the dashboard entry in Home Assistant and turn off
+**Add to sidebar**.
 
 ## Areas, floors, devices, and labels
 

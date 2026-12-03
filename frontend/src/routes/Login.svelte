@@ -2,13 +2,15 @@
   import { navigate } from 'svelte-routing';
   import { auth, isAuthenticated } from '../lib/stores/auth';
 
+  let { stayOnPage = false }: { stayOnPage?: boolean } = $props();
+
   let username = $state('');
   let password = $state('');
   let error = $state('');
   let loading = $state(false);
 
   $effect(() => {
-    if ($isAuthenticated) {
+    if (!stayOnPage && $isAuthenticated) {
       navigate('/', { replace: true });
     }
   });
@@ -18,7 +20,7 @@
     loading = true;
     try {
       await auth.login(username, password);
-      navigate('/');
+      if (!stayOnPage) navigate('/');
     } catch (e: any) {
       error = e.message || 'Login failed';
     } finally {
