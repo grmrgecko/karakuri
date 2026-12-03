@@ -7,7 +7,7 @@
 automations through the same operations and permissions as the application. Compact
 Kuri's conversation when it outgrows the selected model's context window (2026-11-08).
 Recover from tool calls cut off at the output limit, and keep finished rounds when a
-turn fails (2026-12-03).
+turn fails (2026-12-03). Copy a chat message as Markdown (2026-12-03).
 
 ## User scenarios and testing
 
@@ -117,6 +117,9 @@ write to another document.
 17. **Given** a turn that fails after finished tool rounds, **When** the author sends
     another message, **Then** the model receives the earlier request and those rounds'
     tool results instead of an empty conversation.
+18. **Given** a Kuri reply or an author message in the chat, **When** the author clicks
+    its copy button, **Then** the clipboard holds the message's Markdown source and the
+    button briefly shows a check.
 
 ### Edge cases
 
@@ -260,6 +263,12 @@ write to another document.
   repeating itself. A third consecutive reply that stops at the output limit, counting
   replies with tool calls, MUST end the turn with an error. Continuations count as
   model rounds.
+
+- **FR-029**: Each author and Kuri message in the editor chat MUST have a copy button
+  that copies the message's Markdown source, the reply text as the model sent it rather
+  than the rendered HTML, and confirms the copy for about 1.5 seconds. Copying MUST work
+  when the server is reached over plain HTTP. A refused copy MUST show an error in the
+  chat. Tool calls and disclosed reasoning are not copied.
 
 ## Success criteria
 

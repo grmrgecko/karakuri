@@ -605,7 +605,8 @@ The window shows streamed replies and each tool call. Expand a call to see its
 arguments and result. Reasoning the model disclosed sits in a collapsed
 **Reasoning** section above that round's reply. Kuri's replies render Markdown,
 including lists, emphasis, links, tables, and highlighted code blocks; raw HTML
-and unsafe links are removed. If rendering fails, the plain reply stays visible
+and unsafe links are removed. The copy button at the top right of each message
+copies it as Markdown. If rendering fails, the plain reply stays visible
 with a notice. Your messages and tool arguments and results are shown as plain
 text. Successful changes refresh the editor behind the window, and you can keep
 working in the flow or dashboard while chat stays open. Both editors autosave

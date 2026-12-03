@@ -173,6 +173,14 @@ history; Stop and a stream without `done` or `error` still clear it.
 "Context compacted" divider entry in the transcript. Verify on llama-swap
 gemma-4-26B with the 2026-11-08 request, in the browser, with a console check.
 
+## Copying messages
+
+`EditorAssistant.svelte` adds a button to each message header that passes the entry's
+`text`, the Markdown source the transcript renders, to `utils/copyText.ts`. That helper
+uses the Clipboard API in a secure context and a selected text area otherwise, so a
+LAN address over HTTP still copies. The copied entry shows a check icon until a
+1.5-second timer clears it; a refused copy sets the chat error.
+
 ## Constitution check
 
 - Keep the authorization and failure boundaries described above explicit.

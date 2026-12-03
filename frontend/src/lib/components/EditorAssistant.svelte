@@ -4,6 +4,7 @@
   import AssistantMarkdown from './AssistantMarkdown.svelte';
   import AIReasoning from './AIReasoning.svelte';
   import { api } from '../api/client';
+  import { copyText } from '../utils/copyText';
   import { auth, hasPermission, preferences } from '../stores/auth';
 
   let { kind, id, name, disabled = false, prepare, onchange } : {
@@ -26,6 +27,9 @@
   let entries = $state<Entry[]>([]);
   let messages: unknown[] = [];
   let error = $state('');
+  // copied is the entry whose copy button shows its confirmation.
+  let copied = $state<Entry | undefined>();
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   let controller: AbortController | undefined;
   let transcript = $state<HTMLDivElement>();
   let input = $state<HTMLTextAreaElement>();
@@ -50,7 +54,7 @@
     const timer = setInterval(() => { if (!open) void loadProviders(); }, 30000);
     return () => clearInterval(timer);
   });
-  onDestroy(() => controller?.abort());
+  onDestroy(() => { controller?.abort(); clearTimeout(copiedTimer); });
 
   function rememberSelection() {
     if (!connection) return;
@@ -93,6 +97,17 @@
     transcriptScroll = 0;
     if (transcript) transcript.scrollTop = 0;
     error = '';
+  }
+  // copyMessage copies a message's Markdown source: Kuri's reply as the model
+  // wrote it, or the author's message as typed.
+  async function copyMessage(entry: Entry) {
+    if (!await copyText(entry.text)) {
+      error = 'The browser did not allow copying the message.';
+      return;
+    }
+    copied = entry;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => { copied = undefined; }, 1500);
   }
   async function follow() {
     await tick();
@@ -199,7 +214,15 @@
           </details>
         {:else if entry.text || entry.reasoning}
           <div class="message" class:user={entry.role === 'user'}>
-            <div class="text-xs opacity-60 mb-1">{entry.role === 'user' ? 'You' : 'Kuri'}</div>
+            <div class="message-head">
+              <span class="text-xs opacity-60">{entry.role === 'user' ? 'You' : 'Kuri'}</span>
+              {#if entry.text}
+                <button type="button" class="copy" onclick={() => void copyMessage(entry)}
+                  title="Copy as Markdown" aria-label={copied === entry ? 'Copied' : 'Copy message as Markdown'}>
+                  <i class="las {copied === entry ? 'la-check' : 'la-copy'}" aria-hidden="true"></i>
+                </button>
+              {/if}
+            </div>
             {#if entry.reasoning}<AIReasoning text={entry.reasoning} />{/if}
             {#if entry.role === 'assistant' && entry.text}
               <AssistantMarkdown source={entry.text} onrender={() => void follow()} />
@@ -232,6 +255,9 @@
   .transcript { flex: 1; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: .65rem; }
   .empty { margin: auto; text-align: center; font-size: .9rem; opacity: .65; max-width: 26rem; }
   .message { min-width: 0; padding: .65rem .8rem; border-radius: 8px; font-size: .9rem; background: color-mix(in srgb, var(--theme-base) 65%, transparent); }
+  .message-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .25rem; }
+  .copy { padding: .1rem .3rem; border-radius: 4px; font-size: .95rem; line-height: 1; opacity: .55; }
+  .copy:hover, .copy:focus-visible { opacity: 1; background: color-mix(in srgb, var(--theme-surface1) 60%, transparent); }
   .user { margin-left: 2rem; background: color-mix(in srgb, var(--theme-accent) 13%, transparent); }
   .tool { font-size: .75rem; padding: .5rem; border: 1px solid var(--theme-surface1); border-radius: 6px; }
   .tool summary { cursor: pointer; overflow-wrap: anywhere; }
