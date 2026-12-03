@@ -165,7 +165,15 @@ type Config struct {
 	Theme    ThemeConfig    `mapstructure:"theme"`
 	Agents   AgentsConfig   `mapstructure:"agents"`
 	MCP      MCPConfig      `mapstructure:"mcp"`
+	AI       AIConfig       `mapstructure:"ai"`
 	Update   UpdateConfig   `mapstructure:"update"`
+}
+
+// AIConfig controls server-wide AI connection behavior. ModelCatalogURL is
+// the public catalog of model context windows and output limits the server
+// refreshes hourly; empty keeps the catalog shipped with the release.
+type AIConfig struct {
+	ModelCatalogURL string `mapstructure:"model_catalog_url"`
 }
 
 // UpdateConfig controls automatic updates. A server started by a service
@@ -286,6 +294,7 @@ func setDefaults() {
 	viper.SetDefault("update.notify", true)
 	viper.SetDefault("update.allow_downgrade", false)
 	viper.SetDefault("mcp.assistant_trace_dir", "")
+	viper.SetDefault("ai.model_catalog_url", "https://models.dev/api.json")
 }
 
 // C is the package-level configuration used by all services after Load.

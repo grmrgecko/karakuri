@@ -110,3 +110,14 @@ Source review confirmed every authoring turn starts with Kuri's name and editor 
 in the system prompt. Screenshots were captured after interactions; no new console
 errors appeared. No model requests, document edits, or test flows were made. The
 restarted development service was active and returned HTTP 200.
+
+## Output limit and failed turns
+
+- [x] T020 [US2] Answer Kuri's unreadable tool calls with failed results, continue replies cut off at the output limit at most twice, and return finished rounds with turn errors (FR-017, FR-027, FR-028).
+- [x] T021 [US2] Keep an error's replay history in the editor; update the guide, spec, and plan.
+
+Verification on 2026-12-03: `make dev` and `make test` passed, including the node
+chat cancellation test, which now answers window lookups separately from chat
+requests. The development database has no AI connections, so SC-007 and the editor's
+error-history path still need a live Claude turn on a large flow, with a browser and
+console check.

@@ -108,6 +108,7 @@
     entries.push({ role: 'user', text });
     controller = new AbortController();
     let completed = false;
+    let kept: any[] | undefined;
     let reply = -1;
     try {
       await api.streamJSON('/assistant/chat', {
@@ -133,6 +134,8 @@
           if (event.notice) entries.push({ role: 'assistant', text: event.notice });
           completed = true;
         } else if (event.type === 'error') {
+          // The server returns the rounds that finished before the failure.
+          if (Array.isArray(event.messages)) kept = event.messages;
           throw new Error(event.message);
         }
         await follow();
@@ -140,8 +143,9 @@
       if (!completed) throw new Error('the response ended before the agent finished; send another message to retry');
     } catch (e: any) {
       error = e.name === 'AbortError' ? 'Stopped. Completed draft changes are kept.' : e.message || 'the AI request failed';
-      // An interrupted tool round cannot be replayed as a complete conversation.
-      messages = [];
+      // An interrupted tool round cannot be replayed as a complete
+      // conversation, so only the finished rounds the server returned stay.
+      messages = kept ?? [];
     } finally {
       try { await onchange(); } catch (e: any) { error = e.message || 'could not refresh the draft; reload the editor'; }
       busy = false;

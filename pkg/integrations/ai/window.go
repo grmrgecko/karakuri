@@ -29,8 +29,8 @@ type windowWire interface {
 
 // ContextWindow returns the prompt size in tokens the model accepts: the
 // connection's configured window, else the smaller of the window the
-// provider reports and one learned from an overflow error. Zero means
-// unknown.
+// provider reports and one learned from an overflow error, else the window
+// the model catalog lists. Zero means unknown.
 func (d *Driver) ContextWindow(ctx context.Context, model string) int {
 	if d.contextWindow > 0 {
 		return d.contextWindow
@@ -44,8 +44,10 @@ func (d *Driver) ContextWindow(ctx context.Context, model string) int {
 		return min(reported, learned)
 	case learned > 0:
 		return learned
-	default:
+	case reported > 0:
 		return reported
+	default:
+		return CatalogLimits(d.provider, d.baseURL, model).Context
 	}
 }
 

@@ -101,3 +101,15 @@ loop. Frontend markers, docs, and live checks complete the change.
   the SC-009 fixture.
 - Test flows were deleted; the OpenRouter test connection from the earlier check
   remains. Kuri's saved connection and model were not changed.
+
+## Model limits and unreadable tool calls
+
+- [x] T023 [US5] Embed a trimmed model catalog, refresh it hourly from `ai.model_catalog_url` into the data directory, and add `make model-catalog` (FR-031).
+- [x] T024 [US5] Fill unset output limits from the catalog, fitted to the window, and fall back to the catalog window after configured, reported, and learned windows (FR-027, FR-030).
+- [x] T025 [US2] Return tool calls with unreadable arguments from the Anthropic and chat-completions wires and answer them in the AI Agent with an error result (FR-032).
+- [x] T026 Update the guide, spec, and plan; add catalog, output-limit, and cut-off stream tests (SC-010).
+
+Verification on 2026-12-03: `make dev` and `make test` passed. The development
+service restarted active and answered HTTP 200. models.dev answered a conditional
+request with 304. The development database has no AI connections, so no live
+provider request was made; SC-010 rests on the wire fixtures.

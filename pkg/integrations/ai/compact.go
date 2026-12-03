@@ -320,6 +320,12 @@ func (c *Compactor) estimate(req ChatRequest) int {
 }
 
 func (c *Compactor) estimateFull(req ChatRequest) int {
+	return estimateRequest(req)
+}
+
+// estimateRequest estimates a whole request at four characters per token:
+// system prompt, messages, and tool definitions.
+func estimateRequest(req ChatRequest) int {
 	total := estimateText(req.System) + estimateMessages(req.Messages)
 	for _, tool := range req.Tools {
 		schema, _ := json.Marshal(tool.Schema)

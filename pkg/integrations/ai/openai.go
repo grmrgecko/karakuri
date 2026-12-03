@@ -92,13 +92,14 @@ func (w *openaiWire) chatWithHeaders(ctx context.Context, req ChatRequest, heade
 	}
 	setChatReasoning(out, choice.Message.Reasoning, choice.Message.ReasoningContent, choice.Message.ReasoningDetails)
 	for i, tc := range choice.Message.ToolCalls {
-		args, err := decodeArgs(tc.Function.Arguments)
-		if err != nil {
-			return nil, nil, fmt.Errorf("tool call %q has invalid arguments: %w", tc.Function.Name, err)
-		}
 		id := tc.ID
 		if id == "" {
 			id = "call_" + strconv.Itoa(i)
+		}
+		args, err := decodeArgs(tc.Function.Arguments)
+		if err != nil {
+			out.ToolCalls = append(out.ToolCalls, invalidToolCall(id, tc.Function.Name, rawArgs(tc.Function.Arguments)))
+			continue
 		}
 		out.ToolCalls = append(out.ToolCalls, ToolCall{ID: id, Name: tc.Function.Name, Args: args})
 	}
@@ -285,13 +286,14 @@ func (w *openaiWire) chatStreamWithHeadersAndEvents(ctx context.Context, req Cha
 	out.ProviderResponse = raw
 	setChatReasoning(out, reasoning.String(), reasoningContent.String(), details.encode())
 	for i, pending := range calls {
-		args, err := decodeArgs(json.RawMessage(pending.args.String()))
-		if err != nil {
-			return nil, nil, fmt.Errorf("tool call %q has invalid arguments: %w", pending.name, err)
-		}
 		id := pending.id
 		if id == "" {
 			id = "call_" + strconv.Itoa(i)
+		}
+		args, err := decodeArgs(json.RawMessage(pending.args.String()))
+		if err != nil {
+			out.ToolCalls = append(out.ToolCalls, invalidToolCall(id, pending.name, pending.args.String()))
+			continue
 		}
 		out.ToolCalls = append(out.ToolCalls, ToolCall{ID: id, Name: pending.name, Args: args})
 	}
@@ -391,6 +393,16 @@ func (w *openaiWire) Models(ctx context.Context) ([]string, error) {
 // decodeArgs parses a tool call's arguments into a map. Providers send an
 // object; an empty or absent body means a no-argument call, and anything else
 // is the model misbehaving, reported rather than passed along.
+// rawArgs returns the argument text a model sent: the string chat-completions
+// wraps it in, or the raw JSON when it is not a string.
+func rawArgs(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	return string(raw)
+}
+
 func decodeArgs(raw json.RawMessage) (map[string]any, error) {
 	if len(raw) == 0 {
 		return map[string]any{}, nil

@@ -218,6 +218,11 @@ func TestNodeChatDisconnect(t *testing.T) {
 	canceled := make(chan struct{}, 1)
 	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
+		// Context window lookups find nothing; only chat requests count.
+		if r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
 		calls.Add(1)
 		if fail.Load() {
 			http.Error(w, "provider unavailable", http.StatusServiceUnavailable)

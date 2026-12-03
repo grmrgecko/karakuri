@@ -106,6 +106,12 @@ mcp:
   # Optional private turn traces contain prompts, tool data, and provider responses.
   assistant_trace_dir: ""
 
+# AI connections size each reply from a catalog of model context windows and
+# output limits. The server refreshes it hourly from model_catalog_url; empty
+# keeps the catalog shipped with the release.
+ai:
+  model_catalog_url: "https://models.dev/api.json"
+
 # Automatic updates replace the server with newer GitHub releases. Off for a
 # development build, which must keep the code it was built from. notify
 # reports a newer release without installing it, and allow_downgrade lets an
@@ -241,6 +247,12 @@ mcp:
   enabled: true
   # Optional private turn traces contain prompts, tool data, and provider responses.
   assistant_trace_dir: ""
+
+# AI connections size each reply from a catalog of model context windows and
+# output limits. The server refreshes it hourly from model_catalog_url; empty
+# keeps the catalog shipped with the release.
+ai:
+  model_catalog_url: "https://models.dev/api.json"
 
 # Automatic updates: a server running as a service checks GitHub releases once
 # a day and installs a newer one over its own files, when the account it runs

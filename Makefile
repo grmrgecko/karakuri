@@ -386,6 +386,13 @@ DASHBOARD_RENDERS  ?= 1
 website:
 	go run ./tools/website-docs -template tools/website-docs/docs.html.tmpl -out website/docs.html
 
+# model-catalog refreshes the model limits snapshot embedded in the server
+# from the public catalog. Run it before a release; servers with internet
+# access also refresh the catalog themselves.
+.PHONY: model-catalog
+model-catalog:
+	go run ./tools/model-catalog
+
 # website-og renders the link preview card in tools/website-og/card.html into
 # website/assets/og-image.png with headless Chromium. Rerun it after changing
 # the card or the mascot.

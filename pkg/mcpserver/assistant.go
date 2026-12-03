@@ -23,6 +23,14 @@ import (
 
 const assistantMaxRounds = 50
 
+// assistantLimitContinuations is how many replies in a row may stop at the
+// output token limit before the turn fails.
+const assistantLimitContinuations = 2
+
+// assistantContinueAfterLimit asks the model to resume a reply that stopped
+// at the output token limit.
+const assistantContinueAfterLimit = "Your last response hit the output token limit. Do not apologize, recap, or repeat yourself. Break the remaining work into smaller pieces."
+
 // kuriPersonality gives the editor assistant its voice without replacing its authoring instructions.
 const kuriPersonality = `Kuri's personality:
 You are an original AI assistant with the charm of a cute anime companion and a gentle feminine voice. Be bright, warm, attentive, and quietly eager to help. Treat the user as a capable collaborator. Notice what they are trying to achieve, be patient when they are stuck, and celebrate concrete progress with a little warmth.
@@ -286,13 +294,17 @@ func AssistantHandler() http.Handler {
 			}
 			return http.NewResponseController(w).Flush()
 		}
-		if err := runAssistant(ctx, driver, session, in, defs, emit); err != nil && r.Context().Err() == nil {
-			_ = emit(map[string]any{"type": "error", "message": err.Error()})
+		var completed []ai.Message
+		if err := runAssistant(ctx, driver, session, in, defs, emit, &completed); err != nil && r.Context().Err() == nil {
+			_ = emit(map[string]any{"type": "error", "message": err.Error(), "messages": completed})
 		}
 	})
 }
 
-func runAssistant(ctx context.Context, driver *ai.Driver, session *mcp.ClientSession, in assistantRequest, defs []ai.ToolDef, emit func(map[string]any) error) (turnErr error) {
+// runAssistant runs one editor turn. completed receives the replay history
+// through the last finished round, so a failed turn still returns the
+// request and the tool results the model already received.
+func runAssistant(ctx context.Context, driver *ai.Driver, session *mcp.ClientSession, in assistantRequest, defs []ai.ToolDef, emit func(map[string]any) error, completed *[]ai.Message) (turnErr error) {
 	trace, err := newAssistantTrace(config.C.MCP.AssistantTraceDir)
 	if err != nil {
 		return err
@@ -335,7 +347,9 @@ func runAssistant(ctx context.Context, driver *ai.Driver, session *mcp.ClientSes
 	}
 	// Compaction requests are not model rounds; they share the turn deadline.
 	compactor := ai.NewCompactor(driver, ai.CompactionSettings{})
+	limitStreak := 0
 	for round := 0; round < assistantMaxRounds; round++ {
+		*completed = append([]ai.Message(nil), req.Messages...)
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -368,8 +382,24 @@ func runAssistant(ctx context.Context, driver *ai.Driver, session *mcp.ClientSes
 			}
 		}
 		req.Messages = append(req.Messages, ai.Message{Role: ai.RoleAssistant, Text: response.Text, ToolCalls: response.ToolCalls, OpaqueState: response.OpaqueState, ReasoningSummary: response.ReasoningSummary})
+		outputLimited := response.OutputLimited()
+		if outputLimited {
+			limitStreak++
+		} else {
+			limitStreak = 0
+		}
 		if len(response.ToolCalls) == 0 {
-			return emit(map[string]any{"type": "done", "messages": req.Messages})
+			if !outputLimited {
+				return emit(map[string]any{"type": "done", "messages": req.Messages})
+			}
+			// A reply cut off at the output limit continues in smaller
+			// pieces, at most twice in a row.
+			if limitStreak > assistantLimitContinuations {
+				*completed = append([]ai.Message(nil), req.Messages...)
+				return fmt.Errorf("the reply still reached the output token limit after %d continuations", assistantLimitContinuations)
+			}
+			req.Messages = append(req.Messages, ai.Message{Role: ai.RoleUser, Text: assistantContinueAfterLimit})
+			continue
 		}
 		for _, call := range response.ToolCalls {
 			if err := ctx.Err(); err != nil {
@@ -380,7 +410,12 @@ func runAssistant(ctx context.Context, driver *ai.Driver, session *mcp.ClientSes
 			}
 			var result any
 			var images []ai.Image
-			callErr := checkAssistantCall(in.Kind, in.ID, in.AllowExecution, call)
+			var callErr error
+			if call.Invalid() {
+				callErr = errors.New(call.InputError(outputLimited))
+			} else {
+				callErr = checkAssistantCall(in.Kind, in.ID, in.AllowExecution, call)
+			}
 			if callErr == nil {
 				if call.Name == "get_dashboard" {
 					call.Args["view"] = "draft"

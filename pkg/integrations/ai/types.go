@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // The chat vocabulary every provider wire maps onto. One request and response
@@ -81,6 +83,57 @@ type ToolCall struct {
 	ID   string
 	Name string
 	Args map[string]any
+	// InvalidInput holds the raw arguments of a call whose input was not a
+	// JSON object, with Args left empty. Callers answer such a call with
+	// InputError instead of running it. It is never replayed.
+	InvalidInput string `json:"-"`
+	// invalid marks a call with unusable input even when the raw text was
+	// empty, as with a call cut off before its first argument byte.
+	invalid bool
+}
+
+// toolInputExcerptLimit bounds the raw input quoted back to the model.
+const toolInputExcerptLimit = 2048
+
+// Invalid reports whether the call's input could not be decoded.
+func (c ToolCall) Invalid() bool { return c.invalid }
+
+// InputError is the tool result for a call whose input could not be
+// decoded, telling the model why the call did not run and how to reissue
+// it. outputLimited reports that the response stopped at the output token
+// limit, which cuts the last call's arguments off.
+func (c ToolCall) InputError(outputLimited bool) string {
+	message := "The tool input could not be parsed as JSON, so the call was not executed. Reissue the call with valid JSON arguments."
+	if outputLimited {
+		message = "The tool call was not executed because the output token limit was reached before you could complete the arguments. Break large payloads into smaller tool calls and reissue the call with complete arguments."
+	}
+	if c.InvalidInput == "" {
+		return message
+	}
+	excerpt := wholeRunePrefix(c.InvalidInput, toolInputExcerptLimit)
+	truncated := ""
+	if len(excerpt) < len(c.InvalidInput) {
+		truncated = "\n[truncated]"
+	}
+	return fmt.Sprintf("%s\n\nInput excerpt (first %d of %d characters):\n%s%s", message, len(excerpt), len(c.InvalidInput), excerpt, truncated)
+}
+
+// invalidToolCall is the call recorded for arguments that did not decode:
+// empty arguments, as every provider requires an object on replay.
+func invalidToolCall(id, name, raw string) ToolCall {
+	return ToolCall{ID: id, Name: name, Args: map[string]any{}, InvalidInput: raw, invalid: true}
+}
+
+// wholeRunePrefix returns at most limit bytes of s without splitting a rune.
+func wholeRunePrefix(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }
 
 // ToolDef describes one tool offered to the model: a name, what it does, and
@@ -149,6 +202,16 @@ type Usage struct {
 	OutputTokens          int `json:"output_tokens"`
 	CachedInputTokens     int `json:"cached_input_tokens,omitempty"`
 	CacheWriteInputTokens int `json:"cache_write_input_tokens,omitempty"`
+}
+
+// OutputLimited reports whether the response stopped at the output token
+// limit, under any provider's name for that stop reason.
+func (r *ChatResponse) OutputLimited() bool {
+	switch r.StopReason {
+	case "max_tokens", "length", "MAX_TOKENS", "max_output_tokens":
+		return true
+	}
+	return false
 }
 
 // ChatResponse is what one model invocation produced: text, tool calls the

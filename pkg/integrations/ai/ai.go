@@ -152,6 +152,7 @@ type Driver struct {
 	id       uuid.UUID
 	kind     string
 	provider string
+	baseURL  string
 	wire     wire
 
 	log           *zap.Logger
@@ -199,6 +200,7 @@ func New(model integrations.ConnModel, deps integrations.Deps) (integrations.Dri
 		id:            model.ID,
 		kind:          model.Kind,
 		provider:      cfg.Provider,
+		baseURL:       cfg.BaseURL,
 		wire:          w,
 		log:           log,
 		publishStatus: deps.PublishStatus,
@@ -290,6 +292,7 @@ func (d *Driver) Stop() {
 // Token spend and call outcomes land in the Prometheus counters here, at the
 // one point every chat crosses whichever node made it.
 func (d *Driver) Chat(ctx context.Context, req ChatRequest) (*ChatResponse, error) {
+	req = d.withOutputLimit(ctx, req)
 	resp, err := d.wire.Chat(ctx, req)
 	return d.finishChat(ctx, req, resp, err)
 }
@@ -307,6 +310,7 @@ func (d *Driver) Stream(ctx context.Context, req ChatRequest, emit func(string) 
 
 // StreamEvents runs one model invocation and emits text and provider progress.
 func (d *Driver) StreamEvents(ctx context.Context, req ChatRequest, emit func(StreamEvent) error) (*ChatResponse, error) {
+	req = d.withOutputLimit(ctx, req)
 	var resp *ChatResponse
 	var err error
 	if streaming, ok := d.wire.(eventStreamingWire); ok {

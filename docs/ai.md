@@ -29,6 +29,23 @@ Every provider connection has an optional **Context window**, the number of
 tokens a request may hold for its models. Leave it empty to detect it; Ollama
 needs it set. See [Context compaction](#context-compaction).
 
+### Model limits
+
+Karakuri keeps a list of the context window and longest reply of each known
+model, by provider. It ships with every release, and a server with internet
+access updates it once an hour from `ai.model_catalog_url` in the
+[configuration](configuration.md). OpenAI, Anthropic, and Gemini connections are
+looked up by provider. An OpenAI-compatible connection is looked up when its
+address is a provider the list knows, such as OpenRouter. A local server is
+usually not listed.
+
+When a request sets no **Max tokens**, Karakuri asks for the model's longest
+reply from the list, or 32,000 tokens for a model the list does not have. When
+the prompt has filled most of the context window, it asks for less so the reply
+still fits, but never under 1,024 tokens. Set **Max tokens** on the AI Model
+node to choose the limit yourself. An OpenAI connection signed in with a ChatGPT
+account leaves the reply length to OpenAI.
+
 MCP servers are a separate connection kind, because an MCP connection provides
 tools rather than models.
 
@@ -58,8 +75,9 @@ agents, so switching every agent to a new model is one edit.
 **Reasoning effort** selects the provider's named reasoning depth. **Reasoning
 budget** sets a token budget for older Anthropic models and Gemini 2.5. Set one
 or the other, not both. Anthropic requires the budget to be below max tokens;
-with **Max tokens** empty, an Anthropic request asks for 4,096 tokens plus the
-budget. Empty fields leave the provider default in force. Reasoning carries
+with **Max tokens** empty, the request asks for the model's
+[longest reply](#model-limits), and a budget at or above that limit gets 4,096
+tokens added on top. Other empty fields leave the provider default in force. Reasoning carries
 across tool calls, so an agent can keep reasoning after it sees a tool result.
 Support depends on the selected model. A level or budget the model does not
 accept fails the model call; Karakuri never changes it silently.
@@ -206,11 +224,17 @@ system prompt and tool definitions are never summarized, so when they alone
 nearly fill the window, only history can shrink.
 
 The window comes from the AI Model node's **Context window**, then the
-connection's, then what the provider reports or what an overflow error stated.
+connection's, then what the provider reports or what an overflow error stated,
+then the [model limits](#model-limits) list.
 OpenRouter, vLLM, llama.cpp, llama-swap, and Gemini report windows. Ollama
 silently cuts requests down to its `num_ctx` instead of rejecting them, so set
 the Ollama connection's **Context window**. With no known window, only an
 overflow error triggers compaction.
+
+When a model sends a tool call whose arguments are not valid JSON, the call
+does not run. The model gets an error result instead, quoting the start of what
+it sent, and can try again. When the reply ran out of room partway through the
+call, the error says so and asks for smaller calls.
 
 Each compaction adds the summary request's tokens to `usage`, adds
 `{reason, before_tokens, after_tokens}` to the output's `compactions` metadata,
@@ -654,9 +678,16 @@ request settles. A turn may run at most 50 model rounds and five minutes. Each
 model response counts as one round, including lookups and failed tool calls. At
 the round limit, Kuri keeps the results and conversation so far. Send another
 message to continue. The conversation lasts only for the current editor tab;
-leaving the editor, changing models, or choosing **New chat** clears it. After
-an interrupted turn, Kuri does not see that turn's partial history, but the
-chat stays visible. Each turn reads the current draft again.
+leaving the editor, changing models, or choosing **New chat** clears it. When a
+turn fails with an error, Kuri keeps the conversation up to the last finished
+step, so your next message can ask it to carry on. After Stop, Kuri does not see
+that turn's partial history, but the chat stays visible. Each turn reads the
+current draft again.
+
+When Kuri's reply runs out of room, it is asked to continue in smaller pieces.
+If that happens three times in a row, the turn ends with an error. A large edit
+cut off partway shows as a failed `patch_flow_graph` call, and Kuri is told to
+send it again as smaller patches.
 
 Review the result, then use **Deploy**, or ask Kuri to deploy, when it is ready.
 Deployed flows and dashboards keep their deployed version until then. A

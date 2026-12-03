@@ -46,6 +46,7 @@ import (
 	khttp "github.com/grmrgecko/karakuri/pkg/http"
 	"github.com/grmrgecko/karakuri/pkg/instlock"
 	"github.com/grmrgecko/karakuri/pkg/integrations"
+	"github.com/grmrgecko/karakuri/pkg/integrations/ai"
 	"github.com/grmrgecko/karakuri/pkg/integrations/esphome"
 	"github.com/grmrgecko/karakuri/pkg/integrations/frigate"
 	"github.com/grmrgecko/karakuri/pkg/integrations/homeassistant"
@@ -637,6 +638,10 @@ func (c *ServeCmd) Run() error {
 	// Start the HTTP server.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	// The model limits catalog refreshes for the server's lifetime; until a
+	// refresh lands, AI connections use the cached or shipped copy.
+	go ai.RunModelCatalog(ctx, config.C.AI.ModelCatalogURL, filepath.Join(resources.GetDataPath(), "model-catalog.json"), log.Named("ai"))
 
 	// The memory embedder and expiry sweeper run for the server's lifetime.
 	memories.S.Start(ctx, log)

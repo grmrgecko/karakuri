@@ -6,7 +6,8 @@
 **Input**: Compose model-backed processing and bounded tool use in typed flows, preserve
 conversation continuation, and recall scoped persistent knowledge. Compact long AI
 conversations automatically, so a turn or chat that outgrows the
-model's context window keeps working (2026-11-08).
+model's context window keeps working (2026-11-08). Size replies from a catalog of model
+limits and return tool calls with unreadable arguments to the model (2026-12-03).
 
 ## User scenarios and testing
 
@@ -124,6 +125,13 @@ oversized request with a context-overflow error.
 6. **Given** a provider that reports the model's window, **When** a model handle has no
    window set, **Then** the reported window is used; a window set on the model handle
    or connection takes precedence.
+7. **Given** a model the model catalog lists and a request with no Max tokens set,
+   **When** the request is sent, **Then** it asks for the catalog's output limit,
+   lowered to the room the prompt leaves in the context window.
+8. **Given** a model reply whose tool call arguments are not valid JSON, including a
+   call cut off at the output limit, **When** the agent loop receives it, **Then** the
+   call does not run, the model receives an error result that names the cause and
+   quotes the start of the input, and the loop continues.
 
 ### Edge cases
 
@@ -151,6 +159,11 @@ oversized request with a context-overflow error.
 - Opaque reasoning replay state on summarized turns is discarded with those turns.
 - A provider that keeps the conversation itself under a session ID, such as Hermes, is
   never compacted locally; its own server bounds that history.
+- A server without internet access, or with the catalog URL cleared, uses the catalog
+  shipped with the release. A model absent from the catalog gets a 32,000-token output
+  limit.
+- The ChatGPT account mode of the OpenAI provider chooses its own output limit, so no
+  limit is filled in for it.
 
 ## Requirements
 
@@ -269,7 +282,9 @@ oversized request with a context-overflow error.
   limit. Providers that report windows include OpenRouter, vLLM, llama.cpp directly or
   through llama-swap, and Gemini. Ollama is not detected, because it truncates silently
   to its configured context instead of reporting an overflow; its connection needs a
-  Context window. Without a window, only an overflow error triggers compaction.
+  Context window. When none of these is known, the window the model catalog lists for
+  the provider and model applies. Without a window, only an overflow error triggers
+  compaction.
 - **FR-028**: Model handles MUST offer automatic compaction, on by default. When it is
   off, no summary request is made, including after an overflow error.
 - **FR-029**: A compaction MUST be recorded in the agent's output metadata with its
@@ -278,6 +293,25 @@ oversized request with a context-overflow error.
   show a "Context compacted" marker in the conversation. Accumulated usage MUST include
   the summary requests. Response envelopes MUST carry the checkpoint so continued turns
   and replayed conversations stay compacted.
+- **FR-030**: A request that sets no Max tokens MUST ask for the model's output limit
+  from the model catalog, or 32,000 tokens when the catalog does not list one, never
+  more than 256,000. When the window is known, the limit MUST be lowered to the window
+  less 1% headroom and the estimated prompt plus 15%, but not below 1,024 tokens. A Max
+  tokens value on the model handle MUST be sent unchanged. The ChatGPT account mode is
+  exempt.
+- **FR-031**: The model catalog MUST list context windows and output limits per
+  provider and model. First-party OpenAI, Anthropic, and Gemini connections MUST match
+  by provider; other connections MUST match a catalog provider by base URL, ignoring a
+  trailing `/v1`. The server MUST ship a copy of the catalog, keep a cached copy in its
+  data directory, and refresh it hourly from `ai.model_catalog_url` with a conditional
+  request. A failed refresh MUST be logged and leave the previous catalog in use. An
+  empty URL MUST disable refreshes.
+- **FR-032**: A tool call whose arguments are not a JSON object MUST NOT fail the model
+  request or run. The loop MUST answer it with an error result stating that the input
+  could not be parsed, or, when the response stopped at the output limit, that the
+  arguments were cut off and large payloads belong in smaller calls. The result MUST
+  quote at most the first 2,048 bytes of the input. Replay history MUST carry the call
+  with empty arguments.
 
 ### Key entities
 
@@ -289,6 +323,8 @@ oversized request with a context-overflow error.
   source and ranking metadata.
 - Context window: the largest prompt a model accepts, set on a model handle or
   connection, reported by the provider, or learned from an overflow error.
+- Model catalog: context window and output limit per provider and model, shipped with
+  the release and refreshed from a public catalog.
 - Conversation checkpoint: a structured summary of earlier history plus the newest
   kept text, replacing that history in later requests and continuation envelopes.
 
@@ -314,6 +350,10 @@ oversized request with a context-overflow error.
   fails with the provider's error after exactly one summary request.
 - **SC-009**: With automatic compaction off, the same fixtures make zero summary
   requests.
+- **SC-010**: An Anthropic request for Claude Opus 5.5 with no Max tokens asks for
+  128,000 output tokens, and an Anthropic stream that stops at `max_tokens` inside a
+  tool call's arguments returns a response with that call marked unreadable instead of
+  an error.
 
 ## Assumptions and scope
 

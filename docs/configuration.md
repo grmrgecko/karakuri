@@ -79,6 +79,7 @@ encrypted with it, so changing it later makes them unreadable.
 | agents | cert_ttl | 7776000 | How long an agent's certificate lasts before it renews (seconds). |
 | mcp | enabled | true | Serve the Model Context Protocol at `/mcp`. |
 | mcp | assistant_trace_dir | unset | Directory for editor chat traces. They hold prompts and tool data, so leave it unset unless you are debugging. |
+| ai | model_catalog_url | https://models.dev/api.json | Where the server downloads the list of model context windows and reply limits, once an hour. Empty uses the list shipped with the release. |
 | update | enabled | true in new production configs, otherwise false | Install newer releases automatically; see below. |
 | update | prerelease | false | Also update to releases marked as pre-releases. |
 | update | notify | true | When this server does not install releases itself, as in a container, report a newer one in the event log and on the overview. |

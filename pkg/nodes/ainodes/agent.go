@@ -586,7 +586,15 @@ func (AgentNode) Execute(ctx context.Context, ec engine.ExecContext, inputs map[
 		}
 		messages = append(messages, ai.Message{Role: ai.RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls, ReasoningSummary: resp.ReasoningSummary, OpaqueState: resp.OpaqueState})
 		for _, call := range resp.ToolCalls {
-			result, images, isErr := runTool(ctx, ec, table, call)
+			var result string
+			var images []ai.Image
+			var isErr bool
+			if call.Invalid() {
+				// The model reissues a call whose input did not decode.
+				result, isErr = "error: "+call.InputError(resp.OutputLimited()), true
+			} else {
+				result, images, isErr = runTool(ctx, ec, table, call)
+			}
 			if len(result) > maxToolResultBytes {
 				result = wholeRunes(result, maxToolResultBytes) + "\n[truncated]"
 			}

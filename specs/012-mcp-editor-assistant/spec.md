@@ -6,6 +6,8 @@
 **Input**: Let external clients and signed-in editor assistants inspect and change
 automations through the same operations and permissions as the application. Compact
 Kuri's conversation when it outgrows the selected model's context window (2026-11-08).
+Recover from tool calls cut off at the output limit, and keep finished rounds when a
+turn fails (2026-12-03).
 
 ## User scenarios and testing
 
@@ -105,6 +107,16 @@ write to another document.
     history is compacted as feature [011](../011-ai-memory/spec.md) describes, the
     transcript shows a "Context compacted" marker, and the turn continues; the next
     message replays the checkpoint instead of the summarized history.
+15. **Given** Kuri writes a `patch_flow_graph` call larger than the output limit,
+    **When** the reply stops inside the call's arguments, **Then** the call does not
+    run, Kuri receives an error result saying the arguments were cut off and to send
+    smaller calls, and the turn continues.
+16. **Given** a reply that stops at the output limit without a tool call, **When** the
+    round ends, **Then** Kuri is asked to continue in smaller pieces, at most twice in
+    a row before the turn fails.
+17. **Given** a turn that fails after finished tool rounds, **When** the author sends
+    another message, **Then** the model receives the earlier request and those rounds'
+    tool results instead of an empty conversation.
 
 ### Edge cases
 
@@ -115,6 +127,8 @@ write to another document.
 - Dependency/reference search reports restricted or incomplete results; it cannot
   discover arbitrary script-generated references.
 - Stopping a chat turn does not roll back completed draft writes.
+- A failure inside a round, such as a provider error, discards that round only; the
+  rounds before it stay in the replay history.
 - Kuri's system prompt and tool definitions are fixed. On a model whose window they
   nearly fill, compaction frees only the history and tool results.
 
@@ -176,8 +190,10 @@ write to another document.
 - **FR-017**: The system MUST bound a chat turn to 50 model rounds and five minutes;
   cancel on Stop while preserving completed writes and refreshing after stream failures.
   Reaching the round limit after completed tool calls MUST preserve replay history and
-  show a continuation notice. Stop, timeout, and stream failures MUST still discard
-  potentially unfinished replay history.
+  show a continuation notice. A turn that fails, including at the five-minute limit,
+  MUST return the replay history through its last finished round with the error, and
+  the editor MUST keep it. Stop and a stream that ends without a terminal event MUST
+  still discard potentially unfinished replay history.
 - **FR-018**: The system MUST keep conversation in the current editor tab, clear it on
   document/model change or New chat, and discard unfinished model replay state after
   interruption.
@@ -235,6 +251,15 @@ write to another document.
   "Context compacted" marker, and the replay history returned at the end of a turn MUST
   carry the checkpoint. Compaction requests count toward neither the 50-round limit nor
   a separate turn.
+- **FR-027**: Kuri's model requests MUST use the output limit of feature
+  [011](../011-ai-memory/spec.md) FR-030. A tool call with unreadable arguments MUST be
+  answered as a failed tool result under feature 011 FR-032 and shown as a failed
+  call; the turn MUST continue.
+- **FR-028**: A reply that stops at the output limit without tool calls MUST be
+  followed by a user message asking Kuri to continue in smaller pieces without
+  repeating itself. A third consecutive reply that stops at the output limit, counting
+  replies with tool calls, MUST end the turn with an error. Continuations count as
+  model rounds.
 
 ## Success criteria
 
@@ -252,6 +277,9 @@ write to another document.
 - **SC-006**: A Kuri fixture with an 18,000-token prompt, a 32,768-token window, and
   eleven rounds of multi-kilobyte tool results finishes the turn with at least one
   "Context compacted" event and no request larger than the window.
+- **SC-007**: Replaying the 2026-12-03 failure, a Claude Opus 5.5 turn that writes a
+  whole-flow `patch_flow_graph`, produces no "invalid arguments" turn error; a cut-off
+  call reaches Kuri as a failed tool result.
 
 ## Assumptions and scope
 

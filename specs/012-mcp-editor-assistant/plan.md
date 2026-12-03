@@ -152,6 +152,23 @@ replay history carries it and the next turn starts compacted. Summary requests a
 not model rounds for the 50-round limit; they share the turn's five-minute deadline.
 An overflow compaction cannot fix ends the turn with the provider's error, as today.
 
+## Output limit and failed turns
+
+Kuri's requests leave `MaxTokens` unset, so the driver fills it from the model catalog
+(feature 011 FR-030). In the tool loop, a call with `Invalid()` set skips
+`checkAssistantCall` and `CallTool`; its result is
+`{"error": call.InputError(response.OutputLimited())}`, emitted as a failed
+`tool.result` and appended to replay history like any other failure. A response that
+`OutputLimited()` reports increments a streak, reset by any other response. With no
+tool calls and a streak of one or two, the loop appends the continuation user message
+and starts the next round; a streak of three returns an error.
+
+`runAssistant` takes a `completed` slice and copies `req.Messages` into it at the
+start of every round, so it always holds a replayable history ending with the user
+prompt, a reply, or tool results. `AssistantHandler` sends it as `messages` on the
+`error` event. `EditorAssistant.svelte` keeps an error's `messages` as the replay
+history; Stop and a stream without `done` or `error` still clear it.
+
 `EditorAssistant.svelte` and `NodeChat.svelte` render `context.compacted` as a
 "Context compacted" divider entry in the transcript. Verify on llama-swap
 gemma-4-26B with the 2026-11-08 request, in the browser, with a console check.
@@ -165,13 +182,16 @@ gemma-4-26B with the 2026-11-08 request, in the browser, with a console check.
   changes must assess the affected persistent state before implementation.
 - Compaction adds a stream event and changes no stored state; replay history stays a
   browser-tab value.
+- The `error` event gains an optional `messages` field. Older editors ignore it and
+  clear history as before.
 - Use the component checks below and the service handoff checks in `AGENTS.md`.
 
 ## Verification
 
 Run `make dev TARGET=server` and `make test TARGET=server`. MCP permission, draft,
 isolated-node, discovery, inspection, and assistant fixtures cover tool contracts. A
-compaction fixture (SC-006) drives a turn past a 32,768-token window. Use
+compaction fixture (SC-006) drives a turn past a 32,768-token window. SC-007 rests
+on feature 011's cut-off stream fixture and a live Claude turn on a large flow. Use
 the running server's MCP endpoint for functional changes, retrieving the development
 token without printing it in logs. Editor chat changes also need frontend builds/checks,
 visible streamed writes, Stop handling, screenshots, and console inspection.

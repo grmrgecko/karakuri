@@ -180,6 +180,42 @@ failed summary returns the provider's error, so the node fails onto its error br
 and its retry policy applies. A threshold compaction failure returns
 `context compaction failed: ...`. Compaction never runs twice before one request.
 
+## Model limits and unreadable tool calls
+
+`catalog.go` holds the model catalog. `catalog_snapshot.json.gz` is embedded: the
+models.dev `api.json` trimmed to each provider's `api` base URL and each model's
+`limit.context` and `limit.output`, written by `make model-catalog`
+(`tools/model-catalog`). `RunModelCatalog`, started by `karakuri serve`, loads
+`<data dir>/model-catalog.json` when present, then refreshes from
+`ai.model_catalog_url` when the loaded copy is an hour old and hourly after that,
+sending the stored ETag as `If-None-Match`. A changed catalog is swapped in atomically
+and written back through a temporary file; a 304 only moves the refresh time. Download
+failures, oversized bodies (64 MiB), and catalogs with no limits are logged at error and
+leave the previous catalog. The cache is regenerated data and is not archived by
+backups. `CatalogLimits(provider, baseURL, model)` maps `openai`, `anthropic`, and
+`gemini` to the catalog's `openai`, `anthropic`, and `google`, and matches every other
+provider by base URL host and path without a trailing `/v1`; Gemini IDs are also tried
+without a `models/` prefix.
+
+`Driver.ContextWindow` falls back to the catalog's window after the configured,
+reported, and learned windows. `limits.go` fills `ChatRequest.MaxTokens` in
+`Driver.Chat` and `Driver.StreamEvents` when it is zero: the catalog output limit or
+32,000, capped at 256,000, fitted to the window as
+`floor(window × 0.99) − ceil(estimate × 1.15)` with a 1,024 floor, where the estimate
+is the four-characters-per-token size of the system prompt, messages, and tool
+definitions. The codex wire is skipped. The Anthropic wire still supplies 4,096 plus
+any thinking budget when a request reaches it with no limit or a limit not above the
+budget.
+
+`ToolCall` gains `InvalidInput` (never serialized) and `Invalid()`. The Anthropic and
+chat-completions wires record a call whose arguments do not decode with empty `Args`
+and the raw text instead of failing the request; the Anthropic replay block carries
+`input: {}`. `ChatResponse.OutputLimited()` recognizes `max_tokens`, `length`,
+`MAX_TOKENS`, and `max_output_tokens`. `ToolCall.InputError(outputLimited)` builds the
+result text with an excerpt of at most 2,048 bytes cut on a rune boundary. The AI Agent
+answers such a call with `error: ` plus that text instead of dispatching it, records it
+in the trace as an error, and continues the loop.
+
 ## Constitution check
 
 - Keep the authorization and failure boundaries described above explicit.
@@ -193,6 +229,10 @@ and its retry policy applies. A threshold compaction failure returns
 - Compaction failures return provider errors to the node's existing failure routing
   and retry policy (principle I); summary requests are visible in usage, metadata,
   and transcripts rather than hidden side effects (principle V).
+- The model catalog adds the `ai.model_catalog_url` setting with a default and a
+  regenerable cache file. Existing configurations, connections, flows, and envelopes
+  stay readable. Requests without Max tokens now send a catalog-derived limit; a Max
+  tokens value on a model handle is unchanged.
 - Use the component checks below and the service handoff checks in `AGENTS.md`.
 
 ## Verification
@@ -201,6 +241,9 @@ Run `make dev TARGET=server` and `make test TARGET=server`. Compaction tests use
 `httptest` chat-completions fixture that rejects requests over its window with
 llama.cpp's overflow text, covering SC-007 through SC-009 and feature 012 SC-006;
 overflow phrasing and window-detection tests use captured provider responses.
+Catalog parsing uses a models.dev-shaped excerpt; the output-limit arithmetic, the
+Anthropic request filled from the shipped catalog, and a captured-shape Anthropic
+stream cut off inside a tool call cover FR-030 through FR-032 and SC-010.
 [quickstart.md](quickstart.md) lists the live checks. Provider wire,
 reasoning/schema, agent, tool-call, memory, ingestion, and guardrail tests check
 contracts without relying on unpredictable model text. Live provider checks require a
@@ -213,7 +256,9 @@ that every live scenario ran while the baseline documents were written.
 ## Risks and limits
 
 Provider/model capabilities can change; the implementation returns provider errors
-rather than promising all models support every setting. Tool side effects are real.
+rather than promising all models support every setting. The catalog can lag a new
+model or list a limit a gateway lowers; the connection's Context window and a model
+handle's Max tokens override it. Tool side effects are real.
 Sanitizers/guardrails do not establish a general security boundary for arbitrary model
 output.
 

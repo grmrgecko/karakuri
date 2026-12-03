@@ -119,7 +119,7 @@ func (w *anthropicWire) Chat(ctx context.Context, req ChatRequest) (*ChatRespons
 
 func (w *anthropicWire) requestBody(req ChatRequest) map[string]any {
 	maxTokens := req.MaxTokens
-	if maxTokens <= 0 {
+	if maxTokens <= 0 || (req.ReasoningBudget > 0 && maxTokens <= req.ReasoningBudget) {
 		// The API rejects a thinking budget that is not below max_tokens.
 		maxTokens = anthropicDefaultMaxTokens + req.ReasoningBudget
 	}
@@ -301,18 +301,22 @@ func (w *anthropicWire) ChatStream(ctx context.Context, req ChatRequest, emit fu
 			// round, encrypted ones included.
 			replay = append(replay, map[string]any{"type": "redacted_thinking", "data": block.data})
 		case "tool_use":
-			args := block.input
+			call := ToolCall{ID: block.id, Name: block.name, Args: block.input}
 			if block.args.Len() > 0 {
-				args = map[string]any{}
-				if err := json.Unmarshal([]byte(block.args.String()), &args); err != nil {
-					return nil, fmt.Errorf("tool call %q has invalid arguments: %w", block.name, err)
+				call.Args = map[string]any{}
+				if err := json.Unmarshal([]byte(block.args.String()), &call.Args); err != nil {
+					// The model gets the failure as the call's result and
+					// can reissue it; the replay carries empty input.
+					call = invalidToolCall(block.id, block.name, block.args.String())
 				}
+			} else if out.StopReason == "max_tokens" && block.input == nil {
+				call = invalidToolCall(block.id, block.name, "")
 			}
-			if args == nil {
-				args = map[string]any{}
+			if call.Args == nil {
+				call.Args = map[string]any{}
 			}
-			out.ToolCalls = append(out.ToolCalls, ToolCall{ID: block.id, Name: block.name, Args: args})
-			replay = append(replay, map[string]any{"type": "tool_use", "id": block.id, "name": block.name, "input": args})
+			out.ToolCalls = append(out.ToolCalls, call)
+			replay = append(replay, map[string]any{"type": "tool_use", "id": block.id, "name": block.name, "input": call.Args})
 		}
 	}
 	out.Text = text.String()
