@@ -170,6 +170,8 @@ archives:
         dst: homeassistant/custom_components/karakuri_assist
       - src: homeassistant/custom_components/karakuri_assist/translations/*.json
         dst: homeassistant/custom_components/karakuri_assist/translations
+      - src: homeassistant/custom_components/karakuri_assist/brand/*.png
+        dst: homeassistant/custom_components/karakuri_assist/brand
       - src: homeassistant/README.md
         dst: homeassistant/README.md
       # The installer is what turns the unpacked directory into an install, and
@@ -199,6 +201,8 @@ archives:
         dst: custom_components/karakuri_assist
       - src: homeassistant/custom_components/karakuri_assist/translations/*.json
         dst: custom_components/karakuri_assist/translations
+      - src: homeassistant/custom_components/karakuri_assist/brand/*.png
+        dst: custom_components/karakuri_assist/brand
       - src: homeassistant/README.md
         dst: README.md
       - LICENSE.txt

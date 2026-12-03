@@ -82,7 +82,7 @@ Requirement numbers below are local to the named feature. Ranges include both en
 | FR-006 through FR-007 | [Control catalog](../pkg/controls/kinds.go), [control store](../pkg/controls/store.go) | [Control fixtures](../pkg/controls/store_test.go), [HA bridge](../pkg/api/ha_handler_test.go). |
 | FR-008 through FR-010 | [Device subscription/state scripts](../pkg/mqttrelay/device.go) | [Device/state fixtures](../pkg/mqttrelay/device_test.go), [live relay fixture](../pkg/mqttrelay/device_live_test.go). |
 | FR-011 through FR-014 | [Command coercion/scripts](../pkg/mqttrelay/command.go), [control kinds](../pkg/controls/kinds.go) | [Command fixtures](../pkg/mqttrelay/command_test.go), [device node fixtures](../pkg/nodes/mqttnodes/devices_test.go). |
-| FR-015 through FR-016 | [Discovery](../pkg/mcpserver/tools_discovery.go), [HA Assist](../pkg/nodes/hanodes/assist.go) | [Discovery/schedule fixtures](../pkg/mcpserver/discovery_test.go), [Assist correlation](../pkg/nodes/hanodes/assist_test.go), [HA component tests](../homeassistant/tests). |
+| FR-015 through FR-016 | [Discovery](../pkg/mcpserver/tools_discovery.go), [HA Assist](../pkg/nodes/hanodes/assist.go) | [Discovery/schedule fixtures](../pkg/mcpserver/discovery_test.go), [Assist correlation](../pkg/nodes/hanodes/assist_test.go), [HA component tests](https://github.com/grmrgecko/karakuri-assist/tree/main/tests). |
 | FR-017 through FR-018 | [Config replacement/masking](../pkg/connops/connops.go), [process-local device state](../pkg/mqttrelay/device.go) | [Secret sentinel fixture](../pkg/api/connection_handler_test.go). Undecryptable-list fallback, retained definitions on driver failure, and empty state after restart are source only. |
 
 ### 005 Sandboxed logic and server file access

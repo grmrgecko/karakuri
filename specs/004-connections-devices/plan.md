@@ -23,7 +23,10 @@ store; `pkg/mqttrelay` subscribes devices and runs their state/payload scripts.
 The host owns control semantics and payload construction. Widgets submit an
 interaction rather than executable protocol code. HA Assist is a flow trigger
 with a response input, paired with `homeassistant/custom_components/karakuri_assist`
-through HA events and the `karakuri_assist.respond` service.
+through HA events and the `karakuri_assist.respond` service. The component and
+its protocol tests live in the Karakuri Assist repository pinned at
+`homeassistant/`. Server tests run that checkout's Makefile, and release
+archives take their integration files from the same revision.
 
 `pkg/integrations/socket` supplies shared TCP, UDP and WebSocket drivers. Core
 registers their settings schemas and seven socket nodes. Driver generations
@@ -96,7 +99,7 @@ New behavior needs reviewed requirements and an update to this plan.
 - [System architecture](../architecture.md)
 - [docs/mqtt-device-state-script.md](../../docs/mqtt-device-state-script.md)
 - [docs/mqtt-device-payload-script.md](../../docs/mqtt-device-payload-script.md)
-- [homeassistant/README.md](../../homeassistant/README.md)
+- [Karakuri Assist](https://github.com/grmrgecko/karakuri-assist)
 - [pkg/connops/connops.go](../../pkg/connops/connops.go)
 - [pkg/controls/kinds.go](../../pkg/controls/kinds.go)
 - [pkg/mqttrelay/device.go](../../pkg/mqttrelay/device.go)

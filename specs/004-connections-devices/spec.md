@@ -403,7 +403,7 @@ its history setting.
 - [docs/mqtt-device-state-script.md](../../docs/mqtt-device-state-script.md)
 - [docs/mqtt-device-payload-script.md](../../docs/mqtt-device-payload-script.md)
 - [Durable waits and device state](../029-durable-waits/spec.md)
-- [homeassistant/README.md](../../homeassistant/README.md)
+- [Karakuri Assist](https://github.com/grmrgecko/karakuri-assist)
 - [pkg/connops/connops.go](../../pkg/connops/connops.go)
 - [pkg/controls/kinds.go](../../pkg/controls/kinds.go)
 - [pkg/mqttrelay/device.go](../../pkg/mqttrelay/device.go)

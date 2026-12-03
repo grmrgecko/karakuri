@@ -630,7 +630,7 @@ snapshot-agent: release-config-agent cross-image
 # Builds every artifact and leaves it in dist/, publishing nothing. This is the
 # one to run to see what a release would contain.
 .PHONY: snapshot
-snapshot: release-config release-assets cross-image
+snapshot: assist-checkout release-config release-assets cross-image
 	@printf "==> Building snapshot $(VERSION) ($(RELEASE_PARALLELISM) builds at once, -p=$(RELEASE_GO_PROCS), $(or $(RELEASE_MEMORY),no memory cap))...\n"
 	@mkdir -p $(CACHE)/go
 	$(GORELEASER_RUN) $(CROSS_IMAGE) release $(GORELEASER_FLAGS) --config $(RELEASE_CONFIG) --snapshot --clean --skip=publish
@@ -645,8 +645,13 @@ release: release-check test release-config release-assets cross-image
 	@mkdir -p $(CACHE)/go
 	$(GORELEASER_RUN) --env-file $(RELEASE_ENV) $(CROSS_IMAGE) release $(GORELEASER_FLAGS) --config $(RELEASE_CONFIG) --clean
 
-.PHONY: release-check
-release-check:
+.PHONY: assist-checkout release-check
+assist-checkout:
+	@if [ ! -f homeassistant/custom_components/karakuri_assist/manifest.json ]; then \
+	  printf "Error: initialize Karakuri Assist with git submodule update --init -- homeassistant\n" >&2; exit 1; \
+	fi
+
+release-check: assist-checkout
 	@if [ ! -f $(RELEASE_ENV) ]; then \
 	  printf "Error: $(RELEASE_ENV) not found; it holds GITHUB_TOKEN=<token>\n" >&2; exit 1; \
 	fi
@@ -718,9 +723,12 @@ test:
 test-all: test-server test-frontend test-agent test-automation
 
 test-server:
+ifeq ($(PKGS),$(SERVER_TEST_PKGS))
+test-server: assist-checkout
+endif
 	@printf "==> Testing server...\n"
 	go test $(PKGS)
-	@if [ "$(PKGS)" = "$(SERVER_TEST_PKGS)" ]; then python3 -m unittest discover -s homeassistant/tests; fi
+	@if [ "$(PKGS)" = "$(SERVER_TEST_PKGS)" ]; then $(MAKE) --no-print-directory -C homeassistant test; fi
 
 test-frontend:
 	@printf "==> Testing frontend...\n"

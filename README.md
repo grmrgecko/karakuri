@@ -282,8 +282,8 @@ interface.
 - **Monitoring.** `/metrics` serves Prometheus metrics, `/health` answers liveness
   probes, and `/api/docs` is the interactive API reference.
 - **Home Assistant Assist.** A custom integration makes a flow an Assist
-  conversation agent. Each release has it as `karakuri-assist-<version>.zip`. See
-  [homeassistant/README.md](homeassistant/README.md).
+  conversation agent. Install it from the [Karakuri Assist Marketplace repository](https://github.com/grmrgecko/karakuri-assist)
+  or use the `karakuri-assist-<version>.zip` included with each Karakuri release.
 - **Desktop automation.** `karakuri-auto` is a standalone command-line tool for the
   local keyboard, mouse, screen, windows, and clipboard, released as its own archive.
   `karakuri-auto describe` shows what it can do on the current machine.
@@ -374,6 +374,12 @@ default `make` does not build it. `make website-og` renders the link preview ima
 `website/assets/og-image.png`, from `tools/website-og/card.html` with Chromium.
 
 ### Releases
+
+Karakuri pins [Karakuri Assist](https://github.com/grmrgecko/karakuri-assist) at
+`homeassistant/`. Run `git submodule update --init -- homeassistant` after
+cloning or updating the checkout before running the full server tests or
+packaging a release. For a new release, update the integration's manifest
+version in its own repository and commit the matching submodule revision here.
 
 ```sh
 make snapshot   # every archive into dist/, publishing nothing
