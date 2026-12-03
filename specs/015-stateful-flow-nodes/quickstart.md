@@ -71,3 +71,14 @@ Connect a change trigger's message output to Condition wait's `check` input and
 its live pure reader to `param:value`. Connect the message that should wait to
 `in`. Keep a positive poll interval for missed or rejected change-trigger runs;
 checks still obey the configured concurrent-run admission limit.
+
+## Script-free freshness and hold checks
+
+The HA protocol fixture feeds a schedule into Watchdog through the Report value
+port. The luminance value and update time remain constant while the report
+timestamp advances. A gap reaches the original absolute deadline, and a newer
+report arms a recovery. The SQLite-backed resume test takes the server down
+across an expiry, verifies one Stale with resume metadata, then restarts and
+verifies recovery from the stored stale state. Fake-clock condition tests
+cover keyed replacements, ignored starts, cancellation, and Unmatched, with a
+legacy pending row canceled before it can re-register on resume.

@@ -43,6 +43,15 @@ export function nodePorts(
     case 'webhook':
       if (data.config.response_mode !== 'sync') inputs = inputs.filter((port) => port.kind !== 'return');
       break;
+    case 'merge': {
+      const count = data.config.input_count ?? 2;
+      inputs = typeof count === 'number' && Number.isInteger(count) && count >= 2 && count <= 16
+        ? Array.from({ length: count }, (_, index) => ({
+          id: `in_${index + 1}`, label: `In ${index + 1}`, type: 'any', optional: true,
+        }))
+        : [];
+      break;
+    }
     case 'switch':
       outputs = switchPorts(data.config);
       break;

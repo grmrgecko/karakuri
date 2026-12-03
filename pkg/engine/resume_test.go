@@ -14,6 +14,7 @@ import (
 	"github.com/grmrgecko/karakuri/pkg/flow"
 	"github.com/grmrgecko/karakuri/pkg/migrate"
 	"github.com/grmrgecko/karakuri/pkg/models"
+	"github.com/grmrgecko/karakuri/pkg/nodes/core"
 	"github.com/ncruces/go-sqlite3/vfs/memdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -185,6 +186,9 @@ func startServer(t *testing.T, fc *engine.FakeClock, capture *captureNode) *dura
 	reg := engine.NewRegistry()
 	reg.Register(triggerStub())
 	reg.Register(waitNode{})
+	reg.Register(core.WatchdogNode{})
+	reg.Register(core.ConditionWaitNode{})
+	reg.Register(core.MergeNode{})
 	reg.Register(capture)
 	eng := engine.New(engine.Options{
 		Registry: reg, Clock: fc, Logger: zap.NewNop(),
@@ -618,4 +622,85 @@ func TestArmedTriggerReadsWiredParameter(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestWatchdogDeliversExpiryAfterRestart verifies the durable deadline and
+// the state-only record used to recognize recovery after another restart.
+func TestWatchdogDeliversExpiryAfterRestart(t *testing.T) {
+	setupWaitDB(t)
+	clock := engine.NewFakeClock(time.Now())
+	capture := newCapture()
+	f := deployGraph(t, graph([]flow.Node{
+		gnode("t", "trigger"),
+		{ID: "h", Type: "watchdog", Config: json.RawMessage(`{"max_age":"5s"}`)},
+		gnode("m", "merge"),
+		gnode("c", "capture"),
+	}, []flow.Edge{
+		gedge("t", "out", "h", "in"),
+		{ID: "stale", Source: "h", SourceHandle: "stale", Target: "m", TargetHandle: "in_1"},
+		{ID: "recovered", Source: "h", SourceHandle: "recovered", Target: "m", TargetHandle: "in_2"},
+		gedge("m", "out", "c", "in"),
+	}))
+	first := startServer(t, clock, capture)
+	startHold(t, first, clock, f, 1)
+	first.stop()
+	require.Equal(t, 1, storedWaits(t, f.ID))
+	clock.Advance(6 * time.Second)
+
+	second := startServer(t, clock, capture)
+	capture.waitFor(t)
+	assert.Equal(t, "hello", capture.last().Payload)
+	assert.Contains(t, capture.last().Meta, "resumed")
+	second.stop()
+
+	rows, err := models.ListPendingWaits()
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Nil(t, rows[0].Deadline)
+	third := startServer(t, clock, capture)
+	defer third.stop()
+	assert.Empty(t, third.eng.PendingWaits(f.ID))
+	assert.Equal(t, 1, capture.count())
+
+	version, err := models.FindFlowVersionByID(*f.DeployedVersionID)
+	require.NoError(t, err)
+	var g flow.Graph
+	require.NoError(t, json.Unmarshal([]byte(version.Graph), &g))
+	_, err = third.eng.RunFlow(engine.RunOptions{
+		FlowID: f.ID, FlowVersionID: version.ID, TriggerNodeID: "t", Graph: &g, DurableWaits: true,
+		InitialMsg: &engine.Msg{Payload: "new report"},
+	})
+	require.NoError(t, err)
+	capture.waitFor(t)
+	assert.Equal(t, "new report", capture.last().Payload)
+	assert.NotContains(t, capture.last().Meta, "resumed")
+}
+
+// TestWatchdogStaleCancelsConditionHold wires the stale report back to a
+// condition wait while the only initial reading still qualifies.
+func TestWatchdogStaleCancelsConditionHold(t *testing.T) {
+	setupWaitDB(t)
+	clock := engine.NewFakeClock(time.Now())
+	capture := newCapture()
+	nodes := []flow.Node{
+		gnode("t", "trigger"),
+		{ID: "h", Type: "watchdog", Config: json.RawMessage(`{"max_age":"1s","key":"topic"}`)},
+		{ID: "check", Type: "condition-wait", Config: json.RawMessage(`{"condition":"true","stable_for":"2s","timeout":"5s","key":"topic","pending":"ignore","exit_on_false":true}`)},
+		gnode("c", "capture"),
+	}
+	edges := []flow.Edge{
+		gedge("t", "out", "h", "in"),
+		{ID: "fresh", Source: "h", SourceHandle: "fresh", Target: "check", TargetHandle: "in"},
+		{ID: "stale", Source: "h", SourceHandle: "stale", Target: "check", TargetHandle: "cancel"},
+		gedge("check", "matched", "c", "in"),
+	}
+	f := deployGraph(t, graph(nodes, edges))
+	server := startServer(t, clock, capture)
+	defer server.stop()
+	h := startHold(t, server, clock, f, 2)
+	require.Len(t, server.eng.PendingWaits(f.ID), 2)
+	clock.Advance(time.Second)
+	require.Equal(t, engine.RunStatusSucceeded, waitDone(t, h).Status)
+	assert.Empty(t, server.eng.PendingWaits(f.ID))
+	assert.Zero(t, capture.count())
 }

@@ -1,7 +1,7 @@
 # Design plan: Flow graphs and deployment
 
 **Feature**: `002-flow-authoring` | **Date**: 2026-10-04 | **Spec**: [spec.md](spec.md)
-**Status**: Implemented baseline with planned Merge extension
+**Status**: Implemented
 
 ## Summary
 
@@ -9,7 +9,7 @@ Let authors compose typed automation graphs, save incomplete work, and deploy va
 immutable versions without losing concurrent edits.
 
 This plan records the design supporting the baseline requirements and the
-planned Merge extension. Requirement IDs are local to this feature.
+Merge extension. Requirement IDs are local to this feature.
 
 ## Technical context and design
 
@@ -120,7 +120,7 @@ attachment field, uses the safe server renderer for Preview, and selects agents
 from registered Open URL capabilities. NodePorts and the canvas derive button
 outputs by stable ID. New field types preserve existing graphs and image fields.
 
-## Planned Merge extension
+## Merge extension
 
 Register a routing node in `pkg/nodes/core` and derive a bounded number of
 stable numbered inputs through the shared catalog port derivation. Use the

@@ -236,6 +236,18 @@ func (v *validator) validateGraph(g *Graph, loc string, portsAllowed bool) {
 			validateBrowserPrompt(p, key, n, v.lenient)
 		case NodeTypeFaceplate:
 			validateFaceplate(p, key, n, v.lenient)
+		case "ha-state":
+			var cfg struct {
+				EmitInitial bool   `json:"emit_initial"`
+				From        string `json:"from"`
+			}
+			if !v.lenient && json.Unmarshal(n.Config, &cfg) == nil && cfg.EmitInitial && cfg.From != "" {
+				p.add(key, "emit initial state requires an empty From filter")
+			}
+		case NodeTypeMerge:
+			if !v.lenient && mergeInputCount(n.Config) == 0 {
+				p.add(key, "merge input_count must be an integer from 2 to 16")
+			}
 		case NodeTypeSwitch:
 			validateSwitchRules(p, key, n, v.lenient)
 		case NodeTypeScript:

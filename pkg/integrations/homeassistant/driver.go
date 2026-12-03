@@ -100,11 +100,12 @@ func WebsocketURL(base string) (string, error) {
 
 // Entity is one Home Assistant entity state as returned by get_states.
 type Entity struct {
-	EntityID    string         `json:"entity_id"`
-	State       string         `json:"state"`
-	Attributes  map[string]any `json:"attributes"`
-	LastChanged string         `json:"last_changed"`
-	LastUpdated string         `json:"last_updated"`
+	EntityID     string         `json:"entity_id"`
+	State        string         `json:"state"`
+	Attributes   map[string]any `json:"attributes"`
+	LastChanged  string         `json:"last_changed"`
+	LastUpdated  string         `json:"last_updated"`
+	LastReported string         `json:"last_reported,omitempty"`
 }
 
 // wsMsg is the generic Home Assistant WebSocket message envelope.
@@ -138,7 +139,8 @@ type delivery struct {
 	handlers   []func(event json.RawMessage)
 	// run, when set, is work that must happen in order with events, such
 	// as a reconnect's catch-up.
-	run func()
+	run  func()
+	done chan struct{}
 }
 
 // Driver is a running Home Assistant connection shared by all nodes
@@ -839,6 +841,9 @@ func (d *Driver) dispatchLoop(ctx context.Context) {
 // deliver runs one event's handlers, isolating panics so a faulty handler
 // cannot take down the connection's only dispatch goroutine.
 func (d *Driver) deliver(msg delivery) {
+	if msg.done != nil {
+		defer close(msg.done)
+	}
 	d.mu.Lock()
 	current := d.generation
 	d.mu.Unlock()

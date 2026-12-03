@@ -2,7 +2,7 @@
 
 **Feature**: `004-connections-devices`
 **Created**: 2026-10-04
-**Status**: Implemented baseline with planned Home Assistant observation extension
+**Status**: Implemented
 **Input**: Connect automations to Home Assistant and MQTT, represent devices with typed
 controls, and discover real input shapes before issuing actions. Then, as two
 correctness fixes: after a Home Assistant reconnect, catch up on every entity that
@@ -171,7 +171,7 @@ script; raise a script's time limit and see a slow script succeed.
    a second, **Then** it succeeds; with the default limit it fails with a timeout
    reported like any decode failure.
 
-### User story 7: Evaluate Home Assistant state and report age (Priority: P1, planned)
+### User story 7: Evaluate Home Assistant state and report age (Priority: P1)
 
 An author evaluates the current state as soon as a flow is armed and can
 detect continuing reports from a sensor whose reading stays constant.
@@ -313,7 +313,7 @@ two fresh reads around an unchanged Home Assistant report.
   `api:connections:manage`, as [feature 047](../047-connection-agent-access/spec.md)
   defines; a device follows its connection.
 
-### Planned observation requirements
+### observation requirements
 
 - **FR-031**: HA Get State MUST expose `last_reported` for each returned entity
   when Home Assistant supplies it. Reads MUST preserve a report timestamp that
@@ -359,7 +359,7 @@ two fresh reads around an unchanged Home Assistant report.
   without it.
 - **SC-009**: Of two messages on a device's topic, the one delivered from the retained
   store reaches the state script with `retained` true and the live one with false.
-- **SC-010 (planned)**: Two reads with the same state and attributes expose
+- **SC-010**: Two reads with the same state and attributes expose
   different `last_reported` values when the upstream timestamp advanced.
   An opt-in HA State trigger fires for a matching initial state without a change
   event and never emits a stale snapshot after a newer live change.

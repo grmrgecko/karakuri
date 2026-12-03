@@ -177,6 +177,40 @@ func (d *Driver) queue(fn func()) {
 	}
 }
 
+// ReadStateSnapshot reads after the state subscription is acknowledged and
+// waits until events received before the response have reached its handlers.
+func (d *Driver) ReadStateSnapshot(ctx context.Context) ([]Entity, error) {
+	d.mu.Lock()
+	_, subscribed := d.subIDs["state_changed"]
+	ready := d.conn != nil && subscribed && !d.subBusy["state_changed"]
+	generation, dropped := d.generation, d.dropped
+	d.mu.Unlock()
+	if !ready {
+		return nil, fmt.Errorf("state change subscription is not ready")
+	}
+	states, err := d.GetStates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	done := make(chan struct{})
+	select {
+	case d.deliveries <- delivery{generation: generation, done: done}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.conn == nil || d.generation != generation || d.dropped != dropped {
+		return nil, fmt.Errorf("state change stream was interrupted during the snapshot")
+	}
+	return states, nil
+}
+
 // syncStates reads every entity's state after the state_changed subscription
 // is live. The first read only seeds the known states; a read after a
 // reconnect reports each entity that changed, appeared, or disappeared while

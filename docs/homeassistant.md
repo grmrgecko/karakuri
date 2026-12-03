@@ -130,8 +130,20 @@ its first change, with no redeploy. The payload adds `area_id`, `area`, and
 `device_id`. A target that matches nothing yet still arms and logs
 `watching on Downstairs: no matching entities yet`.
 
+Turn on **Emit initial state** to evaluate the current value when the flow
+arms. Leave **From** empty. **To** still filters the value, and **Held for**
+starts counting when Karakuri observes it. Initial messages have
+`payload.initial` and `meta.initial` set to true, with a null previous value.
+Reconnects after the initial observation use the normal catch-up behavior.
+
 **HA Get State** reads one entity, or, given an area, floor, device, or label,
-every matching entity as `{states: [...], count}`.
+every matching entity as `{states: [...], count}`. Each entity includes
+`last_reported` when Home Assistant provides it. The timestamp can advance
+even if the reading stays constant. To detect a gap in reports, wire a
+Schedule to a Watchdog and connect HA Get State to the Watchdog's **Report
+value** input. Set **Timestamp property** to `payload.last_reported` and use a
+schedule interval shorter than **Maximum age**. See the
+[freshness example](flow-authoring.md#watchdog).
 
 Service calls from a dashboard name entities only. Karakuri refuses an area
 target from a dashboard, because a dashboard's viewers are granted the entities

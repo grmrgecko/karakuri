@@ -228,9 +228,9 @@ func (r *waitRegistry) remove(flowID uuid.UUID, nodeID, key string) bool {
 		return false
 	}
 	nw.mu.Lock()
+	defer nw.mu.Unlock()
 	sw, ok := nw.waits[key]
 	delete(nw.waits, key)
-	nw.mu.Unlock()
 	if ok && sw.durable && r.sink != nil {
 		r.sink.Delete(flowID, nodeID, key)
 	}
@@ -303,6 +303,17 @@ func (s *runWaitStore) Get(key string) (Wait, bool) {
 	defer s.nw.mu.Unlock()
 	sw, ok := s.nw.waits[key]
 	return sw.wait, ok
+}
+
+// Pending returns a snapshot of this node's waits, including waits awaiting resume.
+func (s *runWaitStore) Pending() map[string]Wait {
+	s.nw.mu.Lock()
+	defer s.nw.mu.Unlock()
+	out := make(map[string]Wait, len(s.nw.waits))
+	for key, stored := range s.nw.waits {
+		out[key] = stored.wait
+	}
+	return out
 }
 
 // Update applies fn under the node's lock, stores the result, and mirrors it
@@ -382,6 +393,11 @@ func (nw *nodeWaits) store(key string, w Wait) bool {
 			zap.String("key", key), zap.Int("bytes", len(w.State)))
 		return false
 	}
+	return sink.Save(nw.row(key, w))
+}
+
+// row encodes one registry entry for persistence.
+func (nw *nodeWaits) row(key string, w Wait) *models.PendingWait {
 	state := string(w.State)
 	if state == "" {
 		state = "null"
@@ -397,7 +413,7 @@ func (nw *nodeWaits) store(key string, w Wait) bool {
 		deadline := w.Deadline
 		row.Deadline = &deadline
 	}
-	return sink.Save(row)
+	return row
 }
 
 // Claim deletes the wait when its token matches and waits for the stored row
@@ -405,23 +421,43 @@ func (nw *nodeWaits) store(key string, w Wait) bool {
 func (s *runWaitStore) Claim(key, token string) (Wait, bool, error) {
 	nw := s.nw
 	nw.mu.Lock()
+	defer nw.mu.Unlock()
 	cur, ok := nw.waits[key]
 	if !ok || cur.wait.Token != token {
-		nw.mu.Unlock()
 		return Wait{}, false, nil
 	}
+	// Keep replacement writes behind the delete for the same key.
+	if cur.durable && nw.reg.sink != nil {
+		if err := nw.reg.sink.DeleteSync(nw.flowID, nw.nodeID, key); err != nil {
+			return Wait{}, false, err
+		}
+	}
 	delete(nw.waits, key)
-	sink := nw.reg.sink
-	nw.mu.Unlock()
-	if !cur.durable || sink == nil {
-		return cur.wait, true, nil
-	}
-	// The delete is queued behind every earlier write for this wait, so once
-	// it commits no older row can come back.
-	if err := sink.DeleteSync(nw.flowID, nw.nodeID, key); err != nil {
-		return Wait{}, false, err
-	}
 	return cur.wait, true, nil
+}
+
+// Checkpoint commits a terminal wait as state only before the caller emits.
+func (s *runWaitStore) Checkpoint(key, token string, state json.RawMessage) (bool, error) {
+	nw := s.nw
+	nw.mu.Lock()
+	defer nw.mu.Unlock()
+	cur, ok := nw.waits[key]
+	if !ok || cur.wait.Token != token || cur.wait.Deadline.IsZero() {
+		return false, nil
+	}
+	cur.wait.Deadline, cur.wait.State = time.Time{}, state
+	if sink, ok := nw.reg.sink.(interface {
+		SaveSync(*models.PendingWait) error
+	}); ok {
+		if err := sink.SaveSync(nw.row(key, cur.wait)); err != nil {
+			return false, err
+		}
+		cur.durable = true
+	} else {
+		cur.durable = nw.store(key, cur.wait)
+	}
+	nw.waits[key] = cur
+	return true, nil
 }
 
 // DBWaitSink persists pending waits from a single writer goroutine, so writes
@@ -487,8 +523,18 @@ func (s *DBWaitSink) Delete(flowID uuid.UUID, nodeID, key string) bool {
 // waits for room in a full queue rather than dropping the delete, because a
 // claim that cannot store its delete must not emit.
 func (s *DBWaitSink) DeleteSync(flowID uuid.UUID, nodeID, key string) error {
+	return s.writeSync(func() error { return models.DeletePendingWait(flowID, nodeID, key) })
+}
+
+// SaveSync persists a state checkpoint before a pending wait emits.
+func (s *DBWaitSink) SaveSync(w *models.PendingWait) error {
+	return s.writeSync(func() error { return models.UpsertPendingWait(w) })
+}
+
+// writeSync waits for an operation to commit in queue order.
+func (s *DBWaitSink) writeSync(write func() error) error {
 	done := make(chan error, 1)
-	op := func() { done <- models.DeletePendingWait(flowID, nodeID, key) }
+	op := func() { done <- write() }
 	timer := time.NewTimer(claimTimeout)
 	defer timer.Stop()
 	s.mu.RLock()
@@ -505,10 +551,6 @@ func (s *DBWaitSink) DeleteSync(flowID uuid.UUID, nodeID, key string) error {
 	s.mu.RUnlock()
 	select {
 	case err := <-done:
-		if err != nil {
-			s.log.Error("failed to claim pending wait",
-				zap.String("node_id", nodeID), zap.String("key", key), zap.Error(err))
-		}
 		return err
 	case <-timer.C:
 		return errors.New("pending wait claim did not commit in time")

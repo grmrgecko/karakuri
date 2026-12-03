@@ -212,12 +212,17 @@ func (s *Server) Close() {
 
 // SetState stores an entity state object served by get_states.
 func (s *Server) SetState(entityID, state string, attrs map[string]any) {
+	s.SetStateObject(entityID, StateObj(entityID, state, attrs))
+}
+
+// SetStateObject stores a state with caller-supplied timestamps.
+func (s *Server) SetStateObject(entityID string, state map[string]any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.states[entityID]; !ok {
 		s.stateOrder = append(s.stateOrder, entityID)
 	}
-	s.states[entityID] = StateObj(entityID, state, attrs)
+	s.states[entityID] = state
 }
 
 // RemoveState drops an entity from get_states, as Home Assistant does when an

@@ -81,7 +81,7 @@ func Eligible(meta flow.NodeMeta) bool {
 	}
 	switch meta.Type {
 	case flow.NodeTypeSubflow, flow.NodeTypeSubflowInput, flow.NodeTypeSubflowOutput,
-		flow.NodeTypeTool, flow.NodeTypeScript, flow.NodeTypeManual, "join", "batch", "aggregate":
+		flow.NodeTypeTool, flow.NodeTypeScript, flow.NodeTypeManual, flow.NodeTypeMerge, "join", "batch", "aggregate":
 		return false
 	}
 	for _, port := range meta.Inputs {

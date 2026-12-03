@@ -2,7 +2,7 @@
 
 **Feature**: `specs/015-stateful-flow-nodes`
 **Created**: 2026-10-06
-**Status**: Implemented baseline with planned freshness and wait extensions
+**Status**: Implemented
 **Input**: Add Hysteresis and Condition wait; extend keyed timers, dedupe expiry/reset, Home Assistant targeting/confirmation, and HTTP retry controls. Condition wait also accepts value-change checks.
 
 ## User scenarios and testing
@@ -84,7 +84,7 @@ Handle temporary failures without repeating unsafe actions or permanent failures
 2. Given a mutating request without explicit retry opt-in, when a failure occurs, then one attempt reaches the server.
 3. Given an exhausted HTTP failure, when an error branch is wired, then structured response status, bounded body and safe headers accompany the failure.
 
-### User story 7: Detect silent sources (Priority: P1, planned)
+### User story 7: Detect silent sources (Priority: P1)
 
 An author detects when a sensor stops updating and when its reports resume,
 including when every reading has the same value.
@@ -93,7 +93,7 @@ including when every reading has the same value.
 values and duplicate timestamps. Let one go stale, restart the server across its
 expiry, then submit a newer report.
 
-### User story 8: Qualify a threshold with one pending wait (Priority: P2, planned)
+### User story 8: Qualify a threshold with one pending wait (Priority: P2)
 
 An author starts a three-minute hold on a threshold crossing, ends it when the
 condition fails, and can cancel the hold when the source goes stale.
@@ -130,27 +130,27 @@ and resume a pending wait before cancelling it.
 - **FR-012**: Catalog metadata, strict validation, browser fields/ports, REST and MCP MUST agree. Existing secrets, database records, enrolled identities, and durable filter/dedupe/rate state MUST remain readable.
 - **FR-013**: Condition wait MUST expose optional `check` input. Check-only messages MUST request fresh observations for all active waits on that flow/node without evaluating value dependencies themselves, starting waits, emitting actions, claiming execute-once, or changing the original message, stability rules or absolute deadline. Polling MUST remain active. Completion, failure and cancellation MUST remove only the corresponding wait.
 - **FR-014**: Event-driven waits MUST release workers while parked and reacquire a worker before observing again. Repeated pending signals MAY coalesce; false observations MUST restart stability.
-- **FR-015 (planned)**: Watchdog MUST monitor independent optional message
+- **FR-015**: Watchdog MUST monitor independent optional message
   keys with a positive maximum age. Freshness is based on arrival time or an
   explicitly configured timestamp property. In timestamp mode, an equal or
   older timestamp MUST leave the deadline unchanged. A missing, invalid, or
   future timestamp MUST use the error route without refreshing the deadline.
   A key starts being monitored after its first valid sample.
-- **FR-016 (planned)**: Watchdog MUST emit Fresh on the first fresh observation,
+- **FR-016**: Watchdog MUST emit Fresh on the first fresh observation,
   Stale once when a monitored key becomes stale, and Recovered once on a
   newer valid report whose age is within the window after Stale. An already
   expired first sample starts stale. Pending deadlines MUST resume across
   restart and applicable redeploy under feature 029, using the original
   absolute deadline. Overlapping reports and timer expiry MUST preserve the
   state of the newest accepted report for that key.
-- **FR-017 (planned)**: Condition wait MUST allow an optional message key,
+- **FR-017**: Condition wait MUST allow an optional message key,
   an optional Cancel signal scoped to that key, and a pending policy of Allow,
   Ignore, or Replace. With key omitted, Cancel applies to all pending waits
   on the node and the policy treats them as one bucket. Cancel and Replace MUST
   suppress superseded outputs and release pending work. Ignore MUST preserve
   existing waits without changing their original messages or deadlines.
   Check retains its broadcast behavior. Allow is the default.
-- **FR-018 (planned)**: Condition wait MUST offer opt-in exit on an observed
+- **FR-018**: Condition wait MUST offer opt-in exit on an observed
   false result, including the first observation, through an Unmatched output.
   Default false observations retain the current hold-reset behavior. Timeout,
   read failures, and expression failures retain their existing routes.
@@ -174,11 +174,11 @@ and resume a pending wait before cancelling it.
 - **SC-006**: HTTP peer request counts establish retry defaults, opt-in, delays, caps and structured failures.
 - **SC-007**: Relevant Makefile builds/tests pass, new settings update live in the browser without console errors, and the development service stays active.
 - **SC-008**: Change-trigger checks wake concurrent waits before their polling interval, preserve message/deadline/stability behavior, and perform no reads or emissions without an active wait.
-- **SC-009 (planned)**: Repeated unchanged readings with advancing timestamps
+- **SC-009**: Repeated unchanged readings with advancing timestamps
   keep a key fresh. Duplicate timestamps do not extend its deadline. A restart
   spanning the deadline emits Stale once, and the next fresh report emits
   Recovered once without affecting any other key.
-- **SC-010 (planned)**: Ignore retains the first wait, Replace retains the new
+- **SC-010**: Ignore retains the first wait, Replace retains the new
   one, and Cancel suppresses matching and timeout for the selected key,
   including a resumed wait. False observations emit Unmatched when configured.
 

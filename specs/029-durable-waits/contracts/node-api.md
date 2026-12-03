@@ -55,6 +55,14 @@ func WaitsFor(ec ExecContext) (WaitStore, string)
 fails the execution with that error and does not emit. At-most-once delivery
 takes precedence over delivery.
 
+The built-in stores also provide `Pending() map[string]Wait` for inspecting
+node-local ownership before resume, and
+`Checkpoint(key, token string, state json.RawMessage) (bool, error)` to
+commit a pending row as state only. Checkpoint succeeds only for the matching
+owner of a row with a deadline. On the server it commits before an expiry
+message is emitted. These capabilities leave the `WaitStore` interface and
+plugin protocol unchanged.
+
 ## Suspension
 
 ```go
@@ -90,9 +98,8 @@ node's config comes from the current deployment.
 
 ## Shared node fields
 
-`engine.MissedDeadlineFields()` returns the two fields every resumable node
-adds to its schema (`internal/nodeutil` cannot hold it, because it imports the
-engine):
+`engine.MissedDeadlineFields()` returns the two fields resumable nodes can
+add to their schemas. Watchdog uses the default deliver policy:
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |

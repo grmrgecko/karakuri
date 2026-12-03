@@ -2,7 +2,7 @@
 
 **Feature**: `002-flow-authoring`
 **Created**: 2026-10-04
-**Status**: Implemented baseline with planned Merge extension
+**Status**: Implemented
 **Input**: Let authors compose typed automation graphs, save incomplete work, and deploy
 validated immutable versions without losing concurrent edits. Extend executable
 validation to statically inspectable script node calls under feature 026.
@@ -72,7 +72,7 @@ a changed draft.
 2. **Given** an earlier stored version, **When** the author restores it, **Then** graph
    and versioned metadata replace the draft without deploying or changing enabled state.
 
-### User story 4: Route independent events to one branch (Priority: P1, planned)
+### User story 4: Route independent events to one branch (Priority: P1)
 
 An author uses one decision branch for a schedule, a sensor trigger, and a
 manual evaluation.
@@ -141,7 +141,7 @@ messages independently.
   restoration changes and offer comparison with the deployed graph and settings.
   Refreshing the same draft revision MUST retain canvas selection and the open
   node configuration. Loading a different graph revision MUST clear selection.
-- **FR-016 (planned)**: Merge MUST expose configurable, independently dispatching
+- **FR-016**: Merge MUST expose configurable, independently dispatching
   message inputs and one output. Each input accepts one source. Every arrival
   MUST reach the downstream branch independently, including multiple arrivals
   in the same run with the same group. Merge MUST preserve the message payload,
@@ -170,7 +170,7 @@ messages independently.
 - **SC-005**: A script with a statically invalid call saves as a draft but fails its
   strict executable check with the feature 026 diagnostic; a computed invalid call is
   rejected before action.
-- **SC-006 (planned)**: Each independent source runs the same downstream action,
+- **SC-006**: Each independent source runs the same downstream action,
   and two arrivals sharing a run and group both reach it with their own payload
   and metadata.
 

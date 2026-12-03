@@ -69,3 +69,70 @@ func TestStateTriggerCaughtUp(t *testing.T) {
 		})
 	}
 }
+
+// snapshotConn holds the initial read while tests deliver a live event first.
+type snapshotConn struct {
+	*detailedConn
+	started chan struct{}
+	states  chan []homeassistant.Entity
+}
+
+func (c *snapshotConn) ReadStateSnapshot(ctx context.Context) ([]homeassistant.Entity, error) {
+	close(c.started)
+	select {
+	case states := <-c.states:
+		return states, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// snapshotEC provides the delayed reader and live event handler.
+type snapshotEC struct {
+	*fakeEC
+	conn *snapshotConn
+}
+
+func (e *snapshotEC) Connection(string) (any, error) { return e.conn, nil }
+
+// TestInitialSnapshotDoesNotRevertLiveState delivers a live change while an
+// earlier snapshot is in flight and verifies that only the live value wins.
+func TestInitialSnapshotDoesNotRevertLiveState(t *testing.T) {
+	conn := &snapshotConn{
+		detailedConn: &detailedConn{fakeConn: &fakeConn{}, handler: make(chan func(homeassistant.StateChange), 1)},
+		started:      make(chan struct{}), states: make(chan []homeassistant.Entity),
+	}
+	cfg := `{"connection":"c","entity_id":"light.hall,light.porch","emit_initial":true}`
+	ec := &snapshotEC{fakeEC: &fakeEC{cfg: cfg}, conn: conn}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	emitted := make(chan *engine.Msg, 4)
+	finished := make(chan error, 1)
+	go func() { finished <- (StateNode{}).Start(ctx, ec, func(m *engine.Msg) { emitted <- m }) }()
+	select {
+	case <-conn.started:
+	case <-ctx.Done():
+		t.Fatal("the trigger did not request its snapshot")
+	}
+	h := <-conn.handler
+	h(homeassistant.StateChange{EntityID: "light.hall", Old: json.RawMessage(`{"state":"off"}`), New: json.RawMessage(`{"state":"on"}`)})
+	conn.states <- []homeassistant.Entity{{EntityID: "light.hall", State: "off"}, {EntityID: "light.porch", State: "on"}}
+	select {
+	case m := <-emitted:
+		assert.Equal(t, "light.hall", m.Topic)
+		assert.Equal(t, "on", m.Payload.(map[string]any)["new"])
+		assert.NotContains(t, m.Meta, "initial")
+	case <-ctx.Done():
+		t.Fatal("no live observation")
+	}
+	select {
+	case m := <-emitted:
+		assert.Equal(t, "light.porch", m.Topic)
+		assert.Equal(t, true, m.Meta["initial"])
+	case <-ctx.Done():
+		t.Fatal("no initial observation")
+	}
+	cancel()
+	require.NoError(t, <-finished)
+	assert.Empty(t, emitted)
+}

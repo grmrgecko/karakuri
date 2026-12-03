@@ -58,3 +58,79 @@ func TestConditionWaitCancellation(t *testing.T) {
 		require.FailNow(t, "a cancelled condition wait must return")
 	}
 }
+
+// TestConditionWaitPendingPolicies checks competing starts and selected-key
+// cancellation while another wait on the same node remains active.
+func TestConditionWaitPendingPolicies(t *testing.T) {
+	for _, policy := range []string{"ignore", "replace"} {
+		t.Run(policy, func(t *testing.T) {
+			clock := engine.NewFakeClock(time.Now())
+			ec := newTestCtx(`{"condition":"true","stable_for":"2s","timeout":"5s","key":"topic","pending":"`+policy+`"}`, clock)
+			node := ConditionWaitNode{}
+			input := func(topic, payload string) map[string]*engine.Msg {
+				return map[string]*engine.Msg{"in": {Topic: topic, Payload: payload}}
+			}
+			a := runAsync(node, ec, input("a", "first"))
+			b := runAsync(node, ec, input("b", "other"))
+			require.True(t, clock.BlockUntilAfterCalls(2, time.Second))
+			winner := a
+			if policy == "ignore" {
+				out, err := node.Execute(context.Background(), ec, input("a", "ignored"))
+				require.NoError(t, err)
+				require.Empty(t, out)
+			} else {
+				winner = runAsync(node, ec, input("a", "replacement"))
+				require.True(t, clock.BlockUntilAfterCalls(3, time.Second))
+				res := a.wait(t)
+				require.NoError(t, res.err)
+				require.Empty(t, res.out)
+			}
+			out, err := node.Execute(context.Background(), ec, map[string]*engine.Msg{"cancel": {Topic: "b"}})
+			require.NoError(t, err)
+			require.Empty(t, out)
+			res := b.wait(t)
+			require.NoError(t, res.err)
+			require.Empty(t, res.out)
+
+			clock.Advance(2 * time.Second)
+			res = winner.wait(t)
+			require.NoError(t, res.err)
+			msg := only(res.out, "matched")
+			require.NotNil(t, msg)
+			if policy == "ignore" {
+				assert.Equal(t, "first", msg.Payload)
+			} else {
+				assert.Equal(t, "replacement", msg.Payload)
+			}
+		})
+	}
+}
+
+// TestConditionWaitUnmatched checks the terminal output for a false observation.
+func TestConditionWaitUnmatched(t *testing.T) {
+	ec := newTestCtx(`{"condition":"payload == true","stable_for":"2s","exit_on_false":true}`, nil)
+	out, err := (ConditionWaitNode{}).Execute(context.Background(), ec, map[string]*engine.Msg{"in": {Payload: false}})
+	require.NoError(t, err)
+	msg := only(out, "unmatched")
+	require.NotNil(t, msg)
+	assert.Equal(t, false, msg.Meta["condition_value"])
+}
+
+// TestConditionCancelBeforeResume confirms that an old pending record can be
+// canceled before the worker registers its observer.
+func TestConditionCancelBeforeResume(t *testing.T) {
+	clock := engine.NewFakeClock(time.Now())
+	ec := newTestCtx(`{"condition":"true","stable_for":"2s"}`, clock)
+	waits, _ := engine.WaitsFor(ec)
+	old := []byte(`{"msg":{"payload":"old"},"started":"2026-12-03T00:00:00Z"}`)
+	w, _ := waits.Update("exec:legacy", func(engine.Wait, bool) *engine.Wait {
+		return &engine.Wait{Deadline: clock.Now().Add(5 * time.Second), State: old}
+	})
+	node := ConditionWaitNode{}
+	out, err := node.Execute(context.Background(), ec, map[string]*engine.Msg{"cancel": {}})
+	require.NoError(t, err)
+	require.Empty(t, out)
+	out, err = node.Resume(context.Background(), ec, "exec:legacy", w)
+	require.NoError(t, err)
+	require.Empty(t, out)
+}

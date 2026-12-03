@@ -130,8 +130,17 @@ how ownership is checked change:
   outage are dropped.
 - **Wait until**: row `exec:<id>` with the target instant.
 - **Condition wait**: row `exec:<id>` with the message and absolute timeout.
-  `Resume` re-registers the check waiter and polls again. The hold duration
-  restarts. A missed timeout with deliver emits `timeout`.
+  The stored key defaults to the original unkeyed bucket for older rows.
+  Cancel and Replace claim matching rows before interrupting live observers,
+  including rows awaiting resume. `Resume` registers only if the token still
+  owns the row. The hold duration restarts. A missed timeout with deliver emits
+  `timeout`.
+- **Watchdog**: one row per report key stores the most recent report time,
+  its message, and absolute expiry. Refresh retains the owner of a pending
+  timer. Expiry synchronously converts the owner's pending row to a state-only
+  row with the last report timestamp before emitting Stale. A newer fresh report
+  can recover that key and arm a fresh deadline. Overdue expirations deliver
+  on resume and state-only rows do not start a run.
 - **Join, Batch, Aggregate**: `collect` keeps parts in `group:<id>`. The row
   has a deadline only when a timeout is set. The timeout owner claims and
   emits the partial group. The completing run claims with the owner's token,

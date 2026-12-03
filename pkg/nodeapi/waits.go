@@ -143,6 +143,17 @@ func (s *MemWaitStore) Get(key string) (Wait, bool) {
 	return w, ok
 }
 
+// Pending returns a snapshot of this node's waits.
+func (s *MemWaitStore) Pending() map[string]Wait {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]Wait, len(s.waits))
+	for key, wait := range s.waits {
+		out[key] = wait
+	}
+	return out
+}
+
 // Update applies fn under the lock. Memory waits are never durable.
 func (s *MemWaitStore) Update(key string, fn func(cur Wait, ok bool) *Wait) (Wait, bool) {
 	s.mu.Lock()
@@ -182,6 +193,19 @@ func (s *MemWaitStore) Take(key string, fn func(cur Wait, ok bool) (*Wait, bool)
 	}
 	s.waits[key] = *next
 	return Wait{}, false, nil
+}
+
+// Checkpoint converts a pending wait to state only if its owner still matches.
+func (s *MemWaitStore) Checkpoint(key, token string, state json.RawMessage) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur, ok := s.waits[key]
+	if !ok || cur.Token != token || cur.Deadline.IsZero() {
+		return false, nil
+	}
+	cur.Deadline, cur.State = time.Time{}, state
+	s.waits[key] = cur
+	return true, nil
 }
 
 // Claim deletes the wait when its token matches.

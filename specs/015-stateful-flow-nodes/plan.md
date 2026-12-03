@@ -128,31 +128,28 @@ concurrent waits, cross-run broadcast, false observations, unchanged deadlines,
 cancellation and isolation. Exercise a deployed change trigger through MCP and
 inspect the Check port and live value-source settings in the browser.
 
-## Planned Watchdog and Condition wait extensions
+## Watchdog and Condition wait extensions
 
-Build Watchdog on the keyed wait ownership used by Trigger. Store the last
-accepted timestamp and freshness by node/key. In timestamp mode use the
+Watchdog uses the keyed wait ownership used by Trigger. One wait row stores
+the last accepted timestamp and freshness by node/key. In timestamp mode use the
 absolute deadline of sample time plus maximum age. Accept RFC 3339 timestamps
 with offsets, including Home Assistant's `last_reported`. In arrival mode use
 the engine clock. Retain the latest accepted message for Stale. Claim the
-deadline by owner token so an old waiter cannot emit Stale or clear an arm
-after a refresh wins. Keep stale keys eligible for recovery across restart
-and reconcile pending waits with remembered freshness on resume. Deliver
-overdue expiry on resume using the existing pending-wait rules. Test both
+deadline by owner token and commit the pending row as state only before Stale.
+Keeping the report timestamp in that row preserves recovery across restart.
+Deliver overdue expiry on resume using the existing pending-wait rules. Test both
 orders of a refresh racing expiry, and ensure expired or replayed samples
 cannot cause recovery. An enrollment that has never produced a valid report
 needs a separate detection path, such as explicit integration status.
 
-Extend Condition wait with a keyed pending-wait registry and an interruptible
-Cancel signal. Maintain stable ownership for each execution and atomically
-apply Ignore, Replace, Cancel and completion against pending records so a
-canceled or replaced wait cannot emit after the new owner takes over.
+Condition wait uses keyed pending rows and an interruptible Cancel signal.
+The node serializes Ignore, Replace, Cancel and completion against the pending
+records so a canceled or replaced wait cannot emit after the new owner takes over.
 Karakuri must be able to cancel a durable wait before it re-registers its
 in-memory observer on resume. Keep old `exec:` wait rows readable and treat
-existing unkeyed state as the default bucket. Reuse observation/parking and
-parameter refresh for Unmatched, retaining the original message and observation
-metadata. Test with a single worker and include a cancellation race with a
-fresh check.
+existing unkeyed state as the default bucket. Unmatched uses the same parameter
+refresh and observation loop and retains the original message and observation
+metadata.
 
 For the combined script-free acceptance check, feed HA Get State's report
 timestamp from scheduled reads into Watchdog. Verify stable luminance with

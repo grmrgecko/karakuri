@@ -591,6 +591,15 @@ payload path derives Object. Metadata writes preserve the incoming payload
 type. The editor updates these types live, and graph validation uses the same
 rules.
 
+## Merge
+
+Use **Merge** to send several independent sources into one branch. Set **Inputs**
+to the number of sources, from 2 to 16, and wire one source to each numbered
+input. An input can be left unwired. Each message passes through **Out** as it
+arrives with its own payload, topic, and metadata. For example, wire a
+Schedule and a Home Assistant state change to
+separate Merge inputs to run the same decision on either event.
+
 ## Stateful node behavior
 
 Hysteresis watches a numeric message property using separate lower and upper
@@ -623,6 +632,20 @@ and poll interval, with held duration no greater than timeout. `matched` and
 failures use `error`. A pending wait survives restarts and redeploys; see
 [Pending waits](#pending-waits).
 
+**Track separately by** sets the message property that identifies a pending
+wait, for example `topic` or `payload.entity_id`. With **Allow another wait**
+(the default), each start can wait independently. **Ignore new starts** keeps
+the pending wait, and **Replace pending waits** cancels pending waits for that
+key and starts over with the new message. Send a message with the same key to
+**Cancel** to stop pending waits for it without an output. Leave the key
+setting empty to apply these rules to all waits on the node. **Check** still
+requests a fresh observation from every wait.
+
+Turn on **Exit on false** when a wait should leave on **Unmatched** as soon as
+its condition is observed false, including the first observation. This works
+with **Held for** when a reading must stay across a threshold for a full
+interval. Use **Cancel** for a separate event, such as loss of sensor freshness.
+
 Delay and Trigger accept `key`, a message property selecting independent state
 such as `topic` or `payload.device_id`. Empty keeps one shared state for every
 message. A message missing the configured key property fails. Trigger reset
@@ -643,9 +666,35 @@ value starts its expiry clock the next time it is seen. Expiry deadlines
 survive restarts. `duplicate` forwards suppressed messages unchanged. A
 reset-only input clears every logic's history without emitting.
 
+## Watchdog
+
+**Watchdog** monitors the time since the last valid report. With **Timestamp
+property** empty, any incoming report refreshes the timer. To measure age from
+the source, set the property to an RFC 3339 timestamp such as
+`payload.last_reported`. Equal and older timestamps leave the deadline alone.
+A missing, invalid, or future timestamp uses **Error**. Use **Track separately
+by** to give each source its own timer. Monitoring starts at the first valid
+sample for each source.
+
+**Fresh** emits for the first current report. **Stale** emits once when the
+deadline expires, or immediately if the first sample is already old.
+**Recovered** emits when a current report arrives after **Stale**. **Stale**
+carries the report that last set the timer. Pending deadlines survive server
+restarts and redeploys, and elapsed deadlines can emit on resume. Each active
+key holds one parked run, so leave room under the flow's run limit for new
+report runs.
+
+To monitor Home Assistant luminance, wire a **Schedule** to Watchdog's **In**,
+then wire **HA Get State** for the sensor to **Report value**. Set **Timestamp
+property** to `payload.last_reported` and **Track separately by** to
+`payload.entity_id`. For a sensor expected to report every minute, a 30-second
+schedule with a three-minute maximum age allows for reporting jitter. The
+schedule samples the latest Home Assistant report. **Stale** can cancel a
+Condition wait, and **Recovered** can start a fresh evaluation of the reading.
+
 ## Pending waits
 
-Trigger, Delay (every mode), Wait until, Condition wait, Join, Batch, Aggregate,
+Trigger, Delay (every mode), Wait until, Condition wait, Watchdog, Join, Batch, Aggregate,
 and the sequence modes of Limit and Sort hold work between messages: a timer, a
 held message, or a partial group. In deployed runs Karakuri stores that work as
 a pending wait, so it survives a restart and a redeploy. Test runs of the draft
@@ -666,7 +715,8 @@ because nothing could observe stability while the server was down. When the
 hold is longer than the time left, it cannot finish, so the wait leaves on
 `timeout` at its original deadline.
 
-Each of these nodes has two settings for a deadline that came due while the
+Watchdog sends an overdue Stale when it resumes. The other nodes have two
+settings for a deadline that came due while the
 server was down. `missed_deadline` is `deliver` (the default), which sends the
 message as soon as the server is back, or `drop`, which discards it. With
 `drop`, `missed_grace` (default `30s`) still sends a wait that is late by less

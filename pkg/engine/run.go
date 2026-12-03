@@ -171,6 +171,7 @@ type nodeInstance struct {
 	node   *runNode
 	key    string
 	inputs map[string]*Msg
+	branch uint64
 	// emitted collects messages the node delivered mid-execution through
 	// ExecContext.Emit so they still show up in the node's history event.
 	emitted map[string][]*Msg
@@ -627,7 +628,7 @@ func (r *Run) loop() {
 				}
 				r.eng.emitNodeState(r, em.node.id, NodeStateRunning, 1, false, "")
 			}
-			for _, inst := range r.route(em.node, em.port, em.msg) {
+			for _, inst := range r.route(em.node, em.port, em.msg, routingBranch(em.inst)) {
 				r.dispatch(inst)
 				inFlight++
 			}
@@ -1022,13 +1023,21 @@ func (r *Run) outputsEnv() map[string]map[string]any {
 	return env
 }
 
+// routingBranch returns the branch of an execution, or zero for injected calls.
+func routingBranch(inst *nodeInstance) uint64 {
+	if inst == nil {
+		return 0
+	}
+	return inst.branch
+}
+
 // deliver routes every emitted message to its connected downstream input ports
 // and returns the instances that became ready.
 func (r *Run) deliver(src *nodeInstance, outputs map[string][]*Msg) []*nodeInstance {
 	var ready []*nodeInstance
 	for port, msgs := range outputs {
 		for _, msg := range msgs {
-			ready = append(ready, r.route(src.node, port, msg)...)
+			ready = append(ready, r.route(src.node, port, msg, src.branch)...)
 		}
 	}
 	return ready
@@ -1038,7 +1047,7 @@ func (r *Run) deliver(src *nodeInstance, outputs map[string][]*Msg) []*nodeInsta
 // and returns the instances that became ready. A message whose group stack
 // differs from an already-running instance's opens a new instance, which is
 // how fan-out runs the downstream subgraph once per part.
-func (r *Run) route(src *runNode, port string, msg *Msg) []*nodeInstance {
+func (r *Run) route(src *runNode, port string, msg *Msg, branch uint64) []*nodeInstance {
 	if msg == nil {
 		return nil
 	}
@@ -1071,11 +1080,18 @@ func (r *Run) route(src *runNode, port string, msg *Msg) []*nodeInstance {
 		if tn.optional[t.port] {
 			r.instSeq++
 			inst := tn.addInstance(groupKey(msg.Group) + "#" + strconv.Itoa(r.instSeq))
+			inst.branch = branch
+			if tn.meta.Type == flow.NodeTypeMerge {
+				inst.branch = uint64(r.instSeq)
+			}
 			inst.inputs[t.port] = msg
 			ready = append(ready, inst)
 			continue
 		}
 		key := groupKey(msg.Group)
+		if branch != 0 {
+			key += "#merge:" + strconv.FormatUint(branch, 10)
+		}
 		if targetPort, ok := tn.ports.Input(t.port); ok && targetPort.Kind == flow.PortKindReturn && tn.meta.IsTrigger() {
 			key += "#return"
 		}
@@ -1086,6 +1102,7 @@ func (r *Run) route(src *runNode, port string, msg *Msg) []*nodeInstance {
 		if _, dup := inst.inputs[t.port]; dup {
 			continue
 		}
+		inst.branch = branch
 		inst.inputs[t.port] = msg
 		if inst.ready() {
 			ready = append(ready, inst)

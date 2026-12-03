@@ -191,7 +191,7 @@ time, then publish a new message and confirm the mark clears.
 ### Functional requirements
 
 - **FR-001**: Trigger, Delay (fixed, random, debounce, and queued rate limit),
-  Wait until, Condition wait, Join, Batch, Aggregate, and the sequence modes of
+  Wait until, Condition wait, Watchdog, Join, Batch, Aggregate, and the sequence modes of
   Limit and Sort MUST store each pending
   wait with its flow, node, key, absolute deadline, held message or collected
   parts, retrigger state, and arming run.
@@ -208,7 +208,8 @@ time, then publish a new message and confirm the mark clears.
   branches of the original run MUST NOT be.
 - **FR-005**: Each node listed in FR-001 MUST offer a missed-deadline setting
   with the values deliver late (default) and drop, and a grace period within
-  which a missed deadline counts as on time.
+  which a missed deadline counts as on time. Watchdog always delivers an
+  overdue expiry on resume.
 - **FR-006**: Late delivery and dropped deadlines MUST be recorded in run
   history with the original deadline and how late the restore was.
 - **FR-007**: A redeploy MUST keep waits whose node keeps its ID and type,
@@ -216,7 +217,9 @@ time, then publish a new message and confirm the mark clears.
   was removed or changed type. Disabling or deleting a flow MUST drop its waits
   and record why.
 - **FR-008**: A wait MUST be claimed before it emits, so a crash cannot deliver
-  it twice. Normal shutdown MUST preserve every pending wait.
+  it twice. Watchdog MUST checkpoint expiry as a state-only row before emitting
+  Stale, so later reports can produce Recovered. Normal shutdown MUST preserve
+  every pending wait.
 - **FR-009**: A wait that cannot be stored MUST continue in memory, and its run
   MUST record that it will not survive a restart. Storage failures MUST be
   logged at error.

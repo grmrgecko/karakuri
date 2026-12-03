@@ -98,6 +98,8 @@ func NodePorts(meta NodeMeta, n *Node, sub *Graph) PortSet {
 		if cfg.ResponseMode != "sync" {
 			set.Inputs = withoutPortKind(set.Inputs, PortKindReturn)
 		}
+	case NodeTypeMerge:
+		set.Inputs = MergeInputs(n.Config)
 	case NodeTypeSwitch:
 		set.Outputs = SwitchPorts(n.Config)
 	case NodeTypeBrowserPrompt:

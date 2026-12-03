@@ -282,6 +282,8 @@ func (StateNode) Meta() engine.NodeMeta {
 		},
 		ConfigSpec: append([]engine.FieldSpec{
 			connectionField(),
+			{ID: "emit_initial", Label: "Emit initial state", Type: flow.FieldBoolean,
+				Help: "Evaluate the current value when armed. Applies To and Held for. Leave From empty."},
 			{ID: "held_for", Label: "Held for", Type: flow.FieldDuration, Help: "Fire only after this continuous observed interval. Each entity has its own timer; a contrary change or connection gap cancels it. Empty fires immediately."},
 			{
 				ID:          "entity_id",
@@ -334,6 +336,7 @@ func (StateNode) Meta() engine.NodeMeta {
 // stateConfig is the decoded ha-state node configuration.
 type stateConfig struct {
 	targetConfig
+	EmitInitial    bool   `json:"emit_initial"`
 	IgnoreCaughtUp bool   `json:"ignore_caught_up"`
 	HeldFor        string `json:"held_for"`
 	Connection     string `json:"connection"`
@@ -358,6 +361,9 @@ func (StateNode) Start(ctx context.Context, ec engine.ExecContext, emit func(*en
 	var cfg stateConfig
 	if err := ec.Config(&cfg); err != nil {
 		return err
+	}
+	if cfg.EmitInitial && cfg.From != "" {
+		return fmt.Errorf("emit initial state requires an empty From filter")
 	}
 	entities := splitEntityList(cfg.EntityID)
 	group := cfg.target()
@@ -401,33 +407,13 @@ func (StateNode) Start(ctx context.Context, ec engine.ExecContext, emit func(*en
 	if held > 0 && !hasContinuity {
 		return fmt.Errorf("Home Assistant connection does not expose event continuity")
 	}
-	handle := func(entityID string, oldState, newState json.RawMessage, caughtUp bool) {
-		if caughtUp && cfg.IgnoreCaughtUp {
-			return
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		if stopping || ctx.Err() != nil {
-			return
-		}
-		attrs := attributesOf(decodeState(newState))
-		if attrs == nil {
-			attrs = attributesOf(decodeState(oldState))
-		}
-		if !watches(entityID, attrs) {
-			return
-		}
-		if valueString(comparedValue(decodeState(oldState), cfg.Attribute)) == valueString(comparedValue(decodeState(newState), cfg.Attribute)) {
-			return
-		}
-		if arm := pending[entityID]; arm != nil {
-			arm.cancel()
-			delete(pending, entityID)
-		}
-		msg, fire := evalStateChange(&cfg, []string{entityID}, entityID, oldState, newState)
-		if !fire {
-			return
-		}
+	var seenDuringSnapshot map[string]bool
+	if cfg.EmitInitial {
+		seenDuringSnapshot = make(map[string]bool)
+	}
+
+	// Dispatch a qualified change or arm its hold while the caller holds mu.
+	dispatch := func(entityID string, msg *engine.Msg, caughtUp bool) {
 		if reg := registryOf(c); reg != nil {
 			if info := reg.Describe(entityID); info.AreaID != "" || info.DeviceID != "" {
 				payload := msg.Payload.(map[string]any)
@@ -474,6 +460,35 @@ func (StateNode) Start(ctx context.Context, ec engine.ExecContext, emit func(*en
 			emit(msg)
 		}()
 	}
+	handle := func(entityID string, oldState, newState json.RawMessage, caughtUp bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		if stopping || ctx.Err() != nil {
+			return
+		}
+		oldObj, newObj := decodeState(oldState), decodeState(newState)
+		attrs := attributesOf(newObj)
+		if attrs == nil {
+			attrs = attributesOf(oldObj)
+		}
+		oldValue, newValue := comparedValue(oldObj, cfg.Attribute), comparedValue(newObj, cfg.Attribute)
+		if valueString(oldValue) == valueString(newValue) {
+			return
+		}
+		if seenDuringSnapshot != nil {
+			seenDuringSnapshot[entityID] = true
+		}
+		if !watches(entityID, attrs) || (caughtUp && cfg.IgnoreCaughtUp) {
+			return
+		}
+		if arm := pending[entityID]; arm != nil {
+			arm.cancel()
+			delete(pending, entityID)
+		}
+		if msg, ok := evalStateChange(&cfg, []string{entityID}, entityID, oldState, newState); ok {
+			dispatch(entityID, msg, caughtUp)
+		}
+	}
 	// A connection that tells caught-up changes apart passes the mark on;
 	// any other reports every change as live.
 	var unsubscribe func()
@@ -492,7 +507,53 @@ func (StateNode) Start(ctx context.Context, ec engine.ExecContext, emit func(*en
 		return fmt.Errorf("home assistant state subscribe failed: %w", err)
 	}
 	ec.Logger().Info("ha-state trigger armed", zap.Strings("entities", entities))
-	if !group.Empty() {
+
+	if cfg.EmitInitial {
+		read := c.GetStates
+		if snapshot, ok := c.(interface {
+			ReadStateSnapshot(context.Context) ([]homeassistant.Entity, error)
+		}); ok {
+			read = snapshot.ReadStateSnapshot
+		}
+		retry := 250 * time.Millisecond
+		for ctx.Err() == nil {
+			var states []homeassistant.Entity
+			var err error
+			reg := registryOf(c)
+			if !group.Empty() && reg != nil && reg.Status[homeassistant.RegistryEntity] == "" {
+				err = fmt.Errorf("Home Assistant registries are still loading")
+			} else {
+				states, err = read(ctx)
+			}
+			if err != nil {
+				ec.Logger().Debug("waiting for initial Home Assistant state", zap.Error(err))
+				select {
+				case <-ctx.Done():
+				case <-ec.Clock().After(retry):
+				}
+				retry = min(retry*2, connectRetryDelay)
+				continue
+			}
+			mu.Lock()
+			for _, state := range states {
+				obj := stateObject(state)
+				value := comparedValue(obj, cfg.Attribute)
+				if ctx.Err() != nil || seenDuringSnapshot[state.EntityID] || !watches(state.EntityID, state.Attributes) ||
+					value == nil || (cfg.To != "" && cfg.To != valueString(value)) {
+					continue
+				}
+				seenDuringSnapshot[state.EntityID] = true
+				msg := stateMessage(&cfg, state.EntityID, nil, obj, nil, value)
+				msg.Payload.(map[string]any)["initial"] = true
+				msg.Meta["initial"] = true
+				dispatch(state.EntityID, msg, false)
+			}
+			seenDuringSnapshot = nil
+			mu.Unlock()
+			break
+		}
+	}
+	if !group.Empty() && ctx.Err() == nil {
 		logGroupTarget(ctx, ec, c, group)
 	}
 
@@ -605,6 +666,11 @@ func evalStateChange(cfg *stateConfig, entities []string, entityID string, oldSt
 		return nil, false
 	}
 
+	return stateMessage(cfg, entityID, oldObj, newObj, oldVal, newVal), true
+}
+
+// stateMessage builds the envelope shared by live changes and initial states.
+func stateMessage(cfg *stateConfig, entityID string, oldObj, newObj map[string]any, oldVal, newVal any) *engine.Msg {
 	return &engine.Msg{
 		Payload: map[string]any{
 			"entity_id": entityID,
@@ -619,7 +685,7 @@ func evalStateChange(cfg *stateConfig, entities []string, entityID string, oldSt
 			"connection_id": cfg.Connection,
 			"attribute":     cfg.Attribute,
 		},
-	}, true
+	}
 }
 
 // decodeState parses a state object; nil states (new or removed entities)
@@ -1010,13 +1076,17 @@ func (GetStateNode) Execute(ctx context.Context, ec engine.ExecContext, inputs m
 
 // stateObject is one entity's state as the get state node emits it.
 func stateObject(e homeassistant.Entity) map[string]any {
-	return map[string]any{
+	state := map[string]any{
 		"entity_id":    e.EntityID,
 		"state":        e.State,
 		"attributes":   e.Attributes,
 		"last_changed": e.LastChanged,
 		"last_updated": e.LastUpdated,
 	}
+	if e.LastReported != "" {
+		state["last_reported"] = e.LastReported
+	}
+	return state
 }
 
 // getStatePayloadSchema documents the closed entity envelope emitted by
@@ -1027,11 +1097,12 @@ func getStatePayloadSchema() map[string]any {
 		"type":     "object",
 		"required": []string{"entity_id", "state", "attributes", "last_changed", "last_updated"},
 		"properties": map[string]any{
-			"entity_id":    map[string]any{"type": "string", "description": "Full Home Assistant entity ID."},
-			"state":        map[string]any{"type": "string", "description": "Current state string reported by Home Assistant."},
-			"attributes":   map[string]any{"type": []string{"object", "null"}, "additionalProperties": true, "description": "Integration-defined entity attributes."},
-			"last_changed": map[string]any{"type": "string", "description": "Timestamp of the last state change."},
-			"last_updated": map[string]any{"type": "string", "description": "Timestamp of the last state or attribute update."},
+			"entity_id":     map[string]any{"type": "string", "description": "Full Home Assistant entity ID."},
+			"state":         map[string]any{"type": "string", "description": "Current state string reported by Home Assistant."},
+			"attributes":    map[string]any{"type": []string{"object", "null"}, "additionalProperties": true, "description": "Integration-defined entity attributes."},
+			"last_changed":  map[string]any{"type": "string", "description": "Timestamp of the last state change."},
+			"last_updated":  map[string]any{"type": "string", "description": "Timestamp of the last state or attribute update."},
+			"last_reported": map[string]any{"type": "string", "description": "Timestamp of the latest report, even when its value was unchanged, when Home Assistant provides it."},
 		},
 		"additionalProperties": false,
 		"description":          "Current Home Assistant entity state.",
@@ -1068,6 +1139,7 @@ func statePayloadSchema() map[string]any {
 			"old_state": state, "new_state": state,
 			"old":       map[string]any{"description": "Previous state string, or the selected attribute value. May be null."},
 			"new":       map[string]any{"description": "New state string, or the selected attribute value. May be null. Compare payload.new for state routing; payload.new_state is the full object."},
+			"initial":   map[string]any{"type": "boolean", "description": "Present and true for an initial observation."},
 			"caught_up": map[string]any{"type": "boolean", "description": "Present and true when the change was found after a reconnect: the latest state, not each transition the outage hid."},
 			"area_id":   map[string]any{"type": "string", "description": "Area the entity sits in (its own, else its device's), when the registry knows it."},
 			"area":      map[string]any{"type": "string", "description": "That area's name."},

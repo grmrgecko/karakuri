@@ -257,7 +257,7 @@ HA state triggers track independent held timers. Connection generations change
 on connect, disconnect and event queue overflow so elapsed time across a gap
 cannot satisfy a continuous observed hold. See `../015-stateful-flow-nodes/`.
 
-## Planned HA observation extension
+## HA observation extension
 
 Pass optional `last_reported` from WebSocket `get_states` through
 `homeassistant.Entity` to HA Get State's single-entity and group payloads and

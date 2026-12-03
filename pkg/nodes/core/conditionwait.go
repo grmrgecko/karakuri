@@ -2,7 +2,10 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/grmrgecko/karakuri/internal/nodeutil"
@@ -21,64 +24,92 @@ func (ConditionWaitNode) Meta() engine.NodeMeta {
 		Inputs: []engine.PortSpec{
 			{ID: "in", Label: "In", Type: flow.PortAny},
 			{ID: "check", Label: "Check", Type: flow.PortAny, Kind: flow.PortKindSignal, Optional: true},
+			{ID: "cancel", Label: "Cancel", Type: flow.PortAny, Kind: flow.PortKindSignal, Optional: true},
 		},
-		Outputs: []engine.PortSpec{{ID: "matched", Label: "Matched", Type: flow.PortAny, TypeFrom: "in"}, {ID: "timeout", Label: "Timeout", Type: flow.PortAny, TypeFrom: "in"}, flow.ErrorPort()},
+		Outputs: []engine.PortSpec{
+			{ID: "matched", Label: "Matched", Type: flow.PortAny, TypeFrom: "in"},
+			{ID: "unmatched", Label: "Unmatched", Type: flow.PortAny, TypeFrom: "in"},
+			{ID: "timeout", Label: "Timeout", Type: flow.PortAny, TypeFrom: "in"},
+			flow.ErrorPort(),
+		},
 		ConfigSpec: append([]engine.FieldSpec{
 			{ID: "value", Label: "Observed value", Type: flow.FieldJSON, Port: flow.PortAny, Help: "Optional pure source read afresh at every observation. Without a wire, the condition reads the incoming payload and live variables."},
 			{ID: "condition", Label: "Condition", Type: flow.FieldExpression, Required: true, Default: "payload == true", Help: "Boolean expression against the observed value as payload. Flow and global variables are read afresh."},
 			{ID: "stable_for", Label: "Held for", Type: flow.FieldDuration, Placeholder: "5m", Help: "Require matching observations for this duration. Empty matches immediately. Changes between observations cannot be detected."},
 			{ID: "timeout", Label: "Timeout", Type: flow.FieldDuration, Required: true, Default: "30s"},
 			{ID: "poll_interval", Label: "Poll interval", Type: flow.FieldDuration, Default: "1s", Help: "Polling continues when Check is connected. A message on Check requests a fresh observation for every active wait on this node."},
+			stateKeyField(),
+			{ID: "pending", Label: "While a wait is pending", Type: flow.FieldSelect, Default: "allow",
+				Options: []engine.Option{{Value: "allow", Label: "Allow another wait"}, {Value: "ignore", Label: "Ignore new starts"}, {Value: "replace", Label: "Replace pending waits"}}},
+			{ID: "exit_on_false", Label: "Exit on false", Type: flow.FieldBoolean,
+				Help: "Send Unmatched as soon as the condition is observed false, even on the first check."},
 		}, engine.MissedDeadlineFields()...),
 	}
 }
 
 func (ConditionWaitNode) Execute(ctx context.Context, ec engine.ExecContext, inputs map[string]*engine.Msg) (map[string][]*engine.Msg, error) {
-	store := ec.NodeStore()
+	active := conditionWaitsFor(ec)
 	if inputs["check"] != nil {
-		store.Update("condition_waiters", func(current any, _ bool) any {
-			waiters, _ := current.(map[chan struct{}]struct{})
-			for wake := range waiters {
-				select {
-				case wake <- struct{}{}:
-				default:
-				}
-			}
-			return current
-		})
-		if inputs["in"] == nil {
+		active.check()
+		if inputs["in"] == nil && inputs["cancel"] == nil {
 			return nil, ctx.Err()
 		}
 	}
+
 	var cfg conditionWaitConfig
 	if err := ec.Config(&cfg); err != nil {
 		return nil, err
 	}
-	if cfg.Condition == "" {
-		return nil, fmt.Errorf("condition wait needs a boolean condition")
+	waits, _ := engine.WaitsFor(ec)
+	if cancel := inputs["cancel"]; cancel != nil {
+		key, err := messageStateKey(cancel, cfg.Key)
+		if err != nil {
+			return nil, err
+		}
+		active.mu.Lock()
+		_, err = active.resolvePending(waits, key, strings.TrimSpace(cfg.Key) == "", "replace")
+		active.mu.Unlock()
+		if err != nil || inputs["in"] == nil {
+			return nil, err
+		}
 	}
-	timeout, err := parseDurationDefault(cfg.Timeout, 30*time.Second)
+
+	timeout, interval, stable, err := cfg.timing()
 	if err != nil {
-		return nil, fmt.Errorf("invalid timeout: %w", err)
-	}
-	interval, err := parseDurationDefault(cfg.PollInterval, time.Second)
-	if err != nil {
-		return nil, fmt.Errorf("invalid poll interval: %w", err)
-	}
-	stable, err := parseDurationDefault(cfg.StableFor, 0)
-	if err != nil {
-		return nil, fmt.Errorf("invalid stable duration: %w", err)
+		return nil, err
 	}
 	if stable > timeout {
 		return nil, fmt.Errorf("held for %s is longer than the %s timeout", stable, timeout)
 	}
+	switch cfg.Pending {
+	case "", "allow", "ignore", "replace":
+	default:
+		return nil, fmt.Errorf("unknown pending policy %q", cfg.Pending)
+	}
 	msg := inbound(ec, inputs)
-	started := ec.Clock().Now()
-	waits, key, mine, err := armExecWait(ec, started.Add(timeout), conditionWaitState{Msg: storeMsg(msg), Started: started})
+	bucket, err := messageStateKey(msg, cfg.Key)
 	if err != nil {
 		return nil, err
 	}
-	return conditionObserve(ctx, ec, cfg, interval, stable, waits, key, mine, msg, started)
+	started := ec.Clock().Now()
+	state := conditionWaitState{Msg: storeMsg(msg), Started: started, Key: bucket}
+
+	// Apply the pending policy and register the waiter before another run can
+	// cancel it or send a check.
+	active.mu.Lock()
+	proceed, err := active.resolvePending(waits, bucket, strings.TrimSpace(cfg.Key) == "", cfg.Pending)
+	if err != nil || !proceed {
+		active.mu.Unlock()
+		return nil, err
+	}
+	waits, key, mine, err := armExecWait(ec, started.Add(timeout), state)
+	if err != nil {
+		active.mu.Unlock()
+		return nil, err
+	}
+	observer := active.register(ctx, key, mine.Token)
+	active.mu.Unlock()
+	return conditionObserve(ctx, ec, cfg, interval, stable, waits, key, mine, state, active, observer)
 }
 
 // conditionWaitConfig is the decoded condition wait configuration.
@@ -88,80 +119,169 @@ type conditionWaitConfig struct {
 	StableFor    string `json:"stable_for"`
 	Timeout      string `json:"timeout"`
 	PollInterval string `json:"poll_interval"`
+	Key          string `json:"key"`
+	Pending      string `json:"pending"`
+	ExitOnFalse  bool   `json:"exit_on_false"`
 }
 
-// conditionWaitState is a stored condition wait: the message it holds and
-// when the wait began, for the reported wait duration.
+// timing parses the observation settings shared by new and resumed waits.
+func (cfg conditionWaitConfig) timing() (timeout, interval, stable time.Duration, err error) {
+	if cfg.Condition == "" {
+		return 0, 0, 0, fmt.Errorf("condition wait needs a boolean condition")
+	}
+	timeout, err = parseDurationDefault(cfg.Timeout, 30*time.Second)
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("invalid timeout: %w", err)
+	}
+	interval, err = parseDurationDefault(cfg.PollInterval, time.Second)
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("invalid poll interval: %w", err)
+	}
+	stable, err = parseDurationDefault(cfg.StableFor, 0)
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("invalid held for: %w", err)
+	}
+	if timeout <= 0 || interval <= 0 || stable < 0 {
+		return 0, 0, 0, fmt.Errorf("condition wait needs a positive timeout and poll interval and a nonnegative hold")
+	}
+	return timeout, interval, stable, nil
+}
+
+// conditionWaitState holds the original message, start time, and pending bucket.
+// Older rows omit Key and belong to the default bucket.
 type conditionWaitState struct {
 	Msg     *storedMsg `json:"msg"`
 	Started time.Time  `json:"started"`
+	Key     string     `json:"key,omitempty"`
 }
 
-// Resume continues a condition wait stored before a restart or a redeploy. It
-// keeps the original deadline and observes afresh; a hold restarts, because
-// stability while the server was down cannot be observed.
+// conditionWaits coordinates signal delivery and terminal claims on one node.
+type conditionWaits struct {
+	mu      sync.Mutex
+	waiters map[string]*conditionObserver
+}
+
+// conditionObserver controls one currently registered observation loop.
+type conditionObserver struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	wake   chan struct{}
+	token  string
+}
+
+// conditionWaitsFor returns the signal registry shared by runs of one node.
+func conditionWaitsFor(ec engine.ExecContext) *conditionWaits {
+	return ec.NodeStore().Update("condition_waiters", func(current any, _ bool) any {
+		if current != nil {
+			return current
+		}
+		return &conditionWaits{waiters: make(map[string]*conditionObserver)}
+	}).(*conditionWaits)
+}
+
+// check wakes every registered observer without changing its stored wait.
+func (c *conditionWaits) check() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, w := range c.waiters {
+		select {
+		case w.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// register installs one observer while the caller holds the registry lock.
+func (c *conditionWaits) register(ctx context.Context, key, token string) *conditionObserver {
+	ctx, cancel := context.WithCancel(ctx)
+	w := &conditionObserver{ctx: ctx, cancel: cancel, token: token, wake: make(chan struct{}, 1)}
+	c.waiters[key] = w
+	return w
+}
+
+// resolvePending applies a policy while the caller holds the registry lock.
+func (c *conditionWaits) resolvePending(waits engine.WaitStore, bucket string, all bool, policy string) (bool, error) {
+	if policy == "" || policy == "allow" {
+		return true, nil
+	}
+	pending := make(map[string]engine.Wait)
+	if store, ok := waits.(interface{ Pending() map[string]engine.Wait }); ok {
+		pending = store.Pending()
+	} else {
+		for key := range c.waiters {
+			if w, ok := waits.Get(key); ok {
+				pending[key] = w
+			}
+		}
+	}
+	for key, wait := range pending {
+		var state struct{ Key string }
+		if !all && (json.Unmarshal(wait.State, &state) != nil || state.Key != bucket) {
+			continue
+		}
+		if policy == "ignore" {
+			return false, nil
+		}
+		if _, claimed, err := waits.Claim(key, wait.Token); err != nil {
+			return false, fmt.Errorf("condition wait could not be canceled: %w", err)
+		} else if claimed {
+			if w := c.waiters[key]; w != nil && w.token == wait.Token {
+				w.cancel()
+			}
+		}
+	}
+	return true, nil
+}
+
+// Resume restores a pending wait with its original deadline and a fresh hold.
 func (ConditionWaitNode) Resume(ctx context.Context, ec engine.ExecContext, key string, w engine.Wait) (map[string][]*engine.Msg, error) {
 	var cfg conditionWaitConfig
 	if err := ec.Config(&cfg); err != nil {
 		return nil, err
 	}
-	interval, err := parseDurationDefault(cfg.PollInterval, time.Second)
+	_, interval, stable, err := cfg.timing()
 	if err != nil {
-		return nil, fmt.Errorf("invalid poll interval: %w", err)
-	}
-	stable, err := parseDurationDefault(cfg.StableFor, 0)
-	if err != nil {
-		return nil, fmt.Errorf("invalid stable duration: %w", err)
+		return nil, err
 	}
 	var state conditionWaitState
 	if err := decodeWaitState(w, &state); err != nil {
 		return nil, err
 	}
 	waits, _ := engine.WaitsFor(ec)
-	return conditionObserve(ctx, ec, cfg, interval, stable, waits, key, w, state.Msg.msg(), state.Started)
+	active := conditionWaitsFor(ec)
+	active.mu.Lock()
+	cur, ok := waits.Get(key)
+	if !ok || cur.Token != w.Token {
+		active.mu.Unlock()
+		return nil, nil
+	}
+	observer := active.register(ctx, key, w.Token)
+	active.mu.Unlock()
+	return conditionObserve(ctx, ec, cfg, interval, stable, waits, key, w, state, active, observer)
 }
 
-// conditionObserve observes until the condition holds or the wait's deadline
-// passes, then claims the wait and emits. A deadline already past emits
-// timeout without observing.
-func conditionObserve(ctx context.Context, ec engine.ExecContext, cfg conditionWaitConfig, interval, stable time.Duration, waits engine.WaitStore, key string, mine engine.Wait, msg *engine.Msg, started time.Time) (map[string][]*engine.Msg, error) {
-	if cfg.Condition == "" {
-		return nil, fmt.Errorf("condition wait needs a boolean condition")
-	}
-	store := ec.NodeStore()
-	wake := make(chan struct{}, 1)
-	store.Update("condition_waiters", func(current any, _ bool) any {
-		waiters, _ := current.(map[chan struct{}]struct{})
-		if waiters == nil {
-			waiters = make(map[chan struct{}]struct{})
+// conditionObserve observes until it can claim a terminal result for its wait.
+func conditionObserve(ctx context.Context, ec engine.ExecContext, cfg conditionWaitConfig, interval, stable time.Duration, waits engine.WaitStore, key string, mine engine.Wait, state conditionWaitState, active *conditionWaits, observer *conditionObserver) (map[string][]*engine.Msg, error) {
+	defer func() {
+		active.mu.Lock()
+		defer active.mu.Unlock()
+		observer.cancel()
+		if active.waiters[key] == observer {
+			delete(active.waiters, key)
 		}
-		waiters[wake] = struct{}{}
-		return waiters
-	})
-	defer store.Update("condition_waiters", func(current any, _ bool) any {
-		waiters, _ := current.(map[chan struct{}]struct{})
-		delete(waiters, wake)
-		if len(waiters) == 0 {
-			return nil
-		}
-		return waiters
-	})
+	}()
+
+	msg := state.Msg.msg()
 	var last any
-	matched := false
+	var err error
+	outcome := nodeutil.ConditionTimeout
 	remaining := mine.Deadline.Sub(ec.Clock().Now())
-	if remaining > 0 && stable > remaining {
-		// A resumed wait restarts its hold, and a hold longer than the time
-		// left cannot finish before the original deadline, so the wait can
-		// only time out there.
-		if err := ec.Park(ctx, remaining); err != nil {
-			if !engine.Suspended(ctx) {
-				releaseWait(waits, key, mine.Token)
-			}
-			return nil, err
-		}
-	} else if remaining > 0 {
-		var err error
-		last, matched, err = nodeutil.WaitConditionWithSignal(ctx, ec, remaining, interval, stable, wake, func(ctx context.Context) (any, bool, error) {
+	switch {
+	case remaining > 0 && stable > remaining && !cfg.ExitOnFalse:
+		// A hold restarted on resume cannot finish before this deadline.
+		err = ec.Park(observer.ctx, remaining)
+	case remaining > 0:
+		last, outcome, err = nodeutil.ObserveCondition(observer.ctx, ec, remaining, interval, stable, observer.wake, cfg.ExitOnFalse, func(ctx context.Context) (any, bool, error) {
 			value := msg.Payload
 			if cfg.Value != nil {
 				value = cfg.Value
@@ -186,24 +306,28 @@ func conditionObserve(ctx context.Context, ec engine.ExecContext, cfg conditionW
 			}
 			return value, match, nil
 		})
-		if err != nil {
-			if !engine.Suspended(ctx) {
-				releaseWait(waits, key, mine.Token)
-			}
-			return nil, err
-		}
 	}
-	if _, ok, err := waits.Claim(key, mine.Token); err != nil || !ok {
-		if err != nil {
-			return nil, fmt.Errorf("condition wait could not be claimed: %w", err)
-		}
+
+	active.mu.Lock()
+	defer active.mu.Unlock()
+	if engine.Suspended(ctx) {
+		return nil, ctx.Err()
+	}
+	_, claimed, claimErr := waits.Claim(key, mine.Token)
+	if claimErr != nil {
+		return nil, fmt.Errorf("condition wait could not be claimed: %w", claimErr)
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if !claimed {
 		return nil, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	out := passThrough(msg)
 	out.Meta["condition_value"] = last
-	out.Meta["condition_wait_ms"] = ec.Clock().Now().Sub(started).Milliseconds()
-	if matched {
-		return engine.One("matched", out), nil
-	}
-	return engine.One("timeout", out), nil
+	out.Meta["condition_wait_ms"] = ec.Clock().Now().Sub(state.Started).Milliseconds()
+	return engine.One(string(outcome), out), nil
 }

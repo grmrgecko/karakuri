@@ -8,10 +8,15 @@
   Rejected messages do not move timestamps; expired entries are removed lazily.
 - Fresh pull: isolated in-memory values/inflight cache per observation. No ordinary
   run cache writes, persisted values, or repeated producer success events.
-- Condition wait subscriptions: transient map of buffered wake channels in one
-  flow/node store. Register before observing, signal under the store update lock,
-  and remove by channel identity on completion, failure or cancellation. Each
-  execution retains its own message, stability interval and absolute deadline.
+- Condition wait: each `exec:` row retains its message, absolute deadline,
+  start time and optional key. The transient node registry owns a wake channel
+  and cancellation context per active observer. Registration, terminal claims,
+  and keyed policies are serialized on the node registry. Rows lacking a key
+  are readable as members of the unkeyed bucket.
+- Watchdog: one row per watched key. Pending rows hold the newest timestamp,
+  its message, and the absolute expiry. A checkpoint turns an expired row
+  into state only, retaining the timestamp for rejecting old reports and
+  detecting recovery.
 - HA hold: live per-entity arm plus connection continuity. Never persisted.
 - HTTP error: message, retry permission, optional minimum delay and JSON-compatible
   bounded safe details. Error branches preserve the original input envelope.
