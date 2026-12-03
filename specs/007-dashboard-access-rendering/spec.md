@@ -93,13 +93,19 @@ and configure the Karakuri Flows sidebar shortcut.
 **Acceptance scenarios**:
 
 1. **Given** an allowed Home Assistant origin and a deployed dashboard, **When** the
-   administrator adds the dashboard's link as a sidebar Webpage dashboard, **Then**
-   opening it shows the live deployed view with its normal Karakuri access rules.
+   dashboard administrator pins it from the Share page, **Then** Home Assistant
+   shows a sidebar entry with the chosen title, icon, and visibility. Opening it
+   shows the live deployed view with its normal Karakuri access rules.
 2. **Given** a Home Assistant sidebar configured with the Karakuri Flows shortcut,
    **When** the user selects it below Settings, **Then** the Karakuri flow list opens
    in a new tab.
 3. **Given** no framing opt-in or an unrelated ancestor origin, **When** it attempts
    to frame the dashboard, **Then** the browser refuses to display it.
+4. **Given** a managed pin, **When** the dashboard administrator updates or unpins
+   it from Karakuri, **Then** Home Assistant updates or hides the same entry.
+5. **Given** a disconnected connection or one without Home Assistant administrator
+   credentials, **When** the administrator tries to pin, **Then** Karakuri reports
+   the failure and leaves the request available to retry.
 
 ### Edge cases
 
@@ -205,9 +211,15 @@ and configure the Karakuri Flows sidebar shortcut.
   URL for a deployed dashboard. Its embedded view MUST omit app navigation and
   draft layouts, and use existing Karakuri sign-in and dashboard access.
 - **FR-024**: A Home Assistant administrator MUST be able to pin and unpin the
-  embedded view using Home Assistant's Webpage dashboard controls. The guide MUST
+  embedded view from Karakuri’s Share page using an existing Home Assistant connection.
+  The user MUST be able to choose the sidebar title, MDI icon and administrator-only
+  visibility, and update those choices without creating duplicates. The guide MUST
   provide the sidebar configuration for a Karakuri Flows link directly below
   Settings that opens the flow list in a new tab.
+- **FR-025**: Pin management MUST require dashboard admin, connection admin and
+  permission to invoke connections. Karakuri MUST use the connection credentials
+  server-side and preserve the dashboard's existing access checks. It MUST leave
+  unrelated or manually configured Home Assistant dashboard entries alone.
 
 ### Key entities
 

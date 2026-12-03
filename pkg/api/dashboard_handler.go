@@ -1163,6 +1163,7 @@ func DashboardVersionRestoreHandler() usecase.Interactor {
 
 // RegisterDashboardRoutes registers dashboard CRUD, widget placement, and share endpoints.
 func RegisterDashboardRoutes(s *web.Service, bearerDoc func(http.Handler) http.Handler) {
+	registerDashboardHARoutes(s, bearerDoc)
 	// Public and optionally-authenticated dashboard reads.
 	s.With(middleware.OptionalAuth()).
 		Method(http.MethodGet, "/dashboards",

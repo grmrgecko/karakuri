@@ -7,6 +7,7 @@
   import type { SuggestedUser, SuggestedGroup } from '../lib/stores/shareSuggestions';
   import type { ApiError } from '../lib/api/client';
   import Autocomplete from '../lib/components/Autocomplete.svelte';
+  import HomeAssistantPin from '../lib/components/HomeAssistantPin.svelte';
   import { copyText } from '../lib/utils/copyText';
 
   let { id }: { id: string } = $props();
@@ -161,7 +162,8 @@
     {#if dashboard.deployed_version > 0}
       <section class="mb-6">
         <h2 class="text-sm font-medium mb-2">Home Assistant</h2>
-        <p class="text-sm mb-2">Use this URL in a Home Assistant Webpage dashboard.</p>
+        <HomeAssistantPin {id} dashboardName={dashboard.name} />
+        <p class="text-sm mt-3 mb-2">Dashboard embed URL</p>
         <div class="flex gap-2">
           <input class="input min-w-0 flex-1" aria-label="Home Assistant dashboard URL" readonly value={embedURL} />
           <button class="btn btn-secondary shrink-0" onclick={copyEmbedURL}>Copy URL</button>

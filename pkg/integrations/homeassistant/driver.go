@@ -161,6 +161,8 @@ type Driver struct {
 	cmdTimeout     time.Duration
 	svcTimeout     time.Duration
 
+	dashboardMu sync.Mutex
+
 	mu         sync.Mutex
 	generation uint64
 	status     integrations.Status

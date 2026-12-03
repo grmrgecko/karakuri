@@ -110,6 +110,14 @@ storage, and appends `token` to the copied render, embed, and schedule addresses
 contract.
 
 Home Assistant pinning uses its native Webpage dashboard type and sidebar toggle.
+The Share page calls authenticated REST endpoints that check dashboard management,
+connection administration, and connection invocation. The driver uses the existing
+authenticated WebSocket session and Home Assistant stores the pin. A UUID-based
+reserved path and marker identify managed content. The driver creates the dashboard
+hidden, saves the webpage strategy, and then enables sidebar visibility. Retrying
+resumes a hidden entry bearing its pending marker at the reserved path. Updates use the same dashboard,
+and unpinning only hides it. The embed URL comes from server configuration.
+No new credential, database record, or migration is needed.
 The dashboard share page supplies a stable `/embed/dashboard/<uuid>` address
 without a token. The SPA mounts the existing deployed dashboard view without
 navigation, ignores draft selection and URL credentials there, and asks the

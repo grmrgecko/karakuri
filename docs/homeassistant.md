@@ -50,20 +50,30 @@ Reload Home Assistant in your browser after saving the sidebar configuration.
 
 ## Pin a Karakuri dashboard
 
-In Karakuri's server configuration, set the origin you use to open Home
-Assistant in your browser. Include the scheme and any non-default port, then
+Use a Home Assistant connection whose access token belongs to a Home Assistant
+administrator. In Karakuri's server configuration, set the browser addresses for
+Karakuri and Home Assistant. Include the scheme and any non-default port, then
 restart Karakuri. Use a hostname for Home Assistant if it runs on IPv6.
 
 ```yaml
+server:
+  base_url: https://karakuri.example.com
 security:
   home_assistant_origin: https://ha.example.com
 ```
 
-1. Deploy the dashboard in Karakuri. Open its **Share** page and select
-   **Copy URL** under **Home Assistant**.
-2. In Home Assistant, open **Settings → Dashboards → Add dashboard → Webpage**.
-   Paste the URL and select **Next**.
-3. Name the dashboard, enable **Add to sidebar**, and select **Create**.
+1. Deploy the dashboard in Karakuri and open its **Share** page.
+2. Under **Home Assistant**, select the connection for that instance. You
+   need admin access to both the connection and the dashboard. Set the sidebar
+   title and choose or type a Material Design icon such as `mdi:home`.
+   You can also limit sidebar visibility to Home Assistant administrators.
+3. Select **Pin to Home Assistant**. The new entry appears in the Home
+   Assistant sidebar. Use **Update pin** to change its settings or **Unpin**
+   to hide it. Unpin a dashboard before deleting it in Karakuri.
+
+If you previously created a pin by copying the embed URL, that Home Assistant
+dashboard is still managed separately. Unpinning in Karakuri controls the
+entry created from the Share page.
 
 Open the pin and sign in to Karakuri if prompted. Dashboard sharing and control
 permissions still apply. If Home Assistant uses HTTPS, the dashboard URL must
@@ -71,15 +81,12 @@ also use HTTPS. Browsers can keep the embedded Karakuri session separate from
 an ordinary Karakuri tab. For authenticated media, use the same site for both
 services, such as `ha.example.com` and `karakuri.example.com` over HTTPS.
 
-To unpin it, edit the dashboard entry in Home Assistant and turn off
-**Add to sidebar**.
-
 ## Areas, floors, devices, and labels
 
 Karakuri reads Home Assistant's floors, areas, devices, entities, and labels.
 A change made in Home Assistant, such as adding a device or moving an entity
 to another area, reaches karakuri about two seconds after Home Assistant
-finishes it. Karakuri writes nothing back. Manage areas, devices, and labels in
+finishes it. Karakuri only reads these registries. Manage areas, devices, and labels in
 Home Assistant.
 
 | Question | Answer |
