@@ -256,3 +256,24 @@ has its own output and read failures are classified as permanent for that call.
 HA state triggers track independent held timers. Connection generations change
 on connect, disconnect and event queue overflow so elapsed time across a gap
 cannot satisfy a continuous observed hold. See `../015-stateful-flow-nodes/`.
+
+## Planned HA observation extension
+
+Pass optional `last_reported` from WebSocket `get_states` through
+`homeassistant.Entity` to HA Get State's single-entity and group payloads and
+catalog schema. Scheduled fresh reads can observe the latest report timestamp
+when no value changes. Each read samples the most recent report. Home Assistant
+requires entity-filtered `state_reported` listeners, which its generic
+WebSocket event subscription does not provide. Read at a configured cadence
+appropriate to the freshness deadline and the size of the installation.
+
+Reuse the HA State target matcher and held timer for the opt-in initial
+snapshot. Subscribe first, then fetch once under the trigger context.
+Track live deliveries during initialization and discard superseded snapshot
+values, including changes received before the snapshot call returns. Respect
+connection generation for held work and abandon snapshots from a lost session.
+Keep existing trigger defaults and permissions. Verify with the WebSocket peer
+before exposing the setting and optional field in the browser and MCP catalog.
+
+- [Home Assistant report timestamp and listener contract](https://contributors.home-assistant.io/blog/2024/03/20/state_reported_timestamp/)
+- [Home Assistant WebSocket command implementation](https://github.com/home-assistant/core/blob/dev/homeassistant/components/websocket_api/commands.py)

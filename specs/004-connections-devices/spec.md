@@ -2,7 +2,7 @@
 
 **Feature**: `004-connections-devices`
 **Created**: 2026-10-04
-**Status**: Implemented baseline
+**Status**: Implemented baseline with planned Home Assistant observation extension
 **Input**: Connect automations to Home Assistant and MQTT, represent devices with typed
 controls, and discover real input shapes before issuing actions. Then, as two
 correctness fixes: after a Home Assistant reconnect, catch up on every entity that
@@ -171,6 +171,14 @@ script; raise a script's time limit and see a slow script succeed.
    a second, **Then** it succeeds; with the default limit it fails with a timeout
    reported like any decode failure.
 
+### User story 7: Evaluate Home Assistant state and report age (Priority: P1, planned)
+
+An author evaluates the current state as soon as a flow is armed and can
+detect continuing reports from a sensor whose reading stays constant.
+
+**Independent test**: Arm with a matching state already present and issue
+two fresh reads around an unchanged Home Assistant report.
+
 ### Edge cases
 
 - A device commanded with retain on leaves its last command on the broker; clearing
@@ -305,6 +313,20 @@ script; raise a script's time limit and see a slow script succeed.
   `api:connections:manage`, as [feature 047](../047-connection-agent-access/spec.md)
   defines; a device follows its connection.
 
+### Planned observation requirements
+
+- **FR-031**: HA Get State MUST expose `last_reported` for each returned entity
+  when Home Assistant supplies it. Reads MUST preserve a report timestamp that
+  advances while state and attributes stay unchanged. Omit the field if
+  unavailable and preserve the existing change and update timestamps.
+- **FR-032**: HA State MUST offer an opt-in initial snapshot when armed.
+  After connecting and arming the live subscription, emit each matching
+  entity's current value once, marked as initial, subject to its target and To
+  filters. An initial observation has no previous state, so this option is
+  incompatible with a From filter. Held for starts at observation and obeys
+  FR-021. A live change received during initialization supersedes the older
+  snapshot for that entity. Reconnect continues to use catch-up behavior.
+
 ### Key entities
 
 - Connection: kind, encrypted configuration, enablement, and driver status.
@@ -337,6 +359,10 @@ script; raise a script's time limit and see a slow script succeed.
   without it.
 - **SC-009**: Of two messages on a device's topic, the one delivered from the retained
   store reaches the state script with `retained` true and the live one with false.
+- **SC-010 (planned)**: Two reads with the same state and attributes expose
+  different `last_reported` values when the upstream timestamp advanced.
+  An opt-in HA State trigger fires for a matching initial state without a change
+  event and never emits a stale snapshot after a newer live change.
 
 ## Assumptions and scope
 

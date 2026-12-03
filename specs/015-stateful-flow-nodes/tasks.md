@@ -85,3 +85,18 @@ parallel under the planning skill; implementation remains on the current branch.
 
 T023 precedes T024 and T025; T026 follows both implementation tasks. Existing
 completed stories remain unchanged.
+
+## Planned freshness monitoring (US7)
+
+- [ ] T027 [US7] Register Watchdog in `pkg/nodes/core/core.go` and implement keyed arrival/timestamp deadlines, stale and recovery transitions, and resume in `pkg/nodes/core/watchdog.go`. Reuse the wait store and document its Watchdog record in `specs/029-durable-waits/`. Cover expiry boundaries, replayed timestamps, key isolation, restart, and refresh/expiry ownership.
+- [ ] T028 [US7] Document Watchdog in `docs/flow-authoring.md` and run Makefile, MCP and canvas checks. After `specs/004-connections-devices/tasks.md` T020, verify the unchanged-luminance and report-gap scenario using HA Get State and a test peer.
+
+## Planned threshold qualification (US8)
+
+- [ ] T029 [US8] Extend `pkg/nodes/core/conditionwait.go` and `internal/nodeutil/condition.go` with keyed pending policies, Cancel and Unmatched. Preserve compatibility with current pending records and reconcile their ownership rules in `specs/029-durable-waits/`. Cover simultaneous starts, key isolation, terminal claim races, cancellation after restart, and default behavior.
+- [ ] T030 [US8] Update `docs/flow-authoring.md` and verify Condition wait through Makefile checks, MCP and an unsaved browser draft. Exercise the new ports and settings with settled screenshots and a console check.
+
+T027 and T029 can be implemented independently. T028 follows T027, and T030
+follows T029. The combined test in the design plan uses both nodes and the HA
+report timestamp. Restart the development service after the builds and verify
+HTTP before handoff.

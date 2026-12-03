@@ -81,3 +81,14 @@ was deleted and the retained topics cleared.
   both; T016 and T017 follow T014 and T015.
 - T001 precedes T002 to T005; T006 and T007 precede T008 and T009.
 - Commit each phase on its own.
+
+## Planned Home Assistant observation extension
+
+**Independent check**: Use the HA protocol peer to advance only the report
+timestamp, then arm an initial-state trigger with no live change.
+
+- [ ] T020 [US7] Preserve optional `last_reported` through `pkg/integrations/homeassistant/driver.go` and HA Get State in `pkg/nodes/hanodes/ha.go`, including group outputs and payload schemas. Exercise unchanged values with newer timestamps and a peer without the field.
+- [ ] T021 [US7] Add opt-in Emit initial state in `pkg/nodes/hanodes/ha.go`. Cover subscription races, compatible filters, held cancellation and rearming, and default-off behavior with the protocol peer in `pkg/nodes/hanodes/`.
+- [ ] T022 [US7] Update `docs/homeassistant.md` and `docs/flow-authoring.md` with initial-state use and a scheduled report-age example. Run Makefile checks, inspect the catalog and payload through MCP, verify the editor controls with settled screenshots and a console check, and leave the development service running.
+
+T020 and T021 can be verified independently. T022 follows both.

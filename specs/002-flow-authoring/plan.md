@@ -1,15 +1,15 @@
 # Design plan: Flow graphs and deployment
 
 **Feature**: `002-flow-authoring` | **Date**: 2026-10-04 | **Spec**: [spec.md](spec.md)
-**Status**: Implemented baseline
+**Status**: Implemented baseline with planned Merge extension
 
 ## Summary
 
 Let authors compose typed automation graphs, save incomplete work, and deploy validated
 immutable versions without losing concurrent edits.
 
-This plan records the design supporting the baseline requirements. It is not
-a pending implementation queue. Requirement IDs are local to this feature.
+This plan records the design supporting the baseline requirements and the
+planned Merge extension. Requirement IDs are local to this feature.
 
 ## Technical context and design
 
@@ -119,3 +119,19 @@ FieldAttachments and FieldButtons. ConfigForm pairs Markdown with its declared
 attachment field, uses the safe server renderer for Preview, and selects agents
 from registered Open URL capabilities. NodePorts and the canvas derive button
 outputs by stable ID. New field types preserve existing graphs and image fields.
+
+## Planned Merge extension
+
+Register a routing node in `pkg/nodes/core` and derive a bounded number of
+stable numbered inputs through the shared catalog port derivation. Use the
+existing independently dispatched optional inputs. The output accepts mixed
+message payloads and has type Any. Value edges keep the existing rules.
+
+Exercise downstream execution in `pkg/engine/run.go`. Optional inputs create
+separate instances at Merge, while ordinary successors are keyed by the
+message's group. Give each Merge arrival distinct downstream execution
+identity so same-group messages can both run, retaining group and continuation
+semantics for Split/Join, subflows, and tool calls. Keep this behavior scoped to
+Merge and respect the existing execute-once setting. Use existing graph JSON
+and catalog contracts. Verify independent triggers, same-run arrivals, a
+grouped flow, and live input-count changes on the canvas.
