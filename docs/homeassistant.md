@@ -18,6 +18,35 @@ Each time the connection signs in, including after a reconnect, it reads the
 registries described below before it reports the state changes it missed, so
 area and label triggers place those changes correctly.
 
+## Open Karakuri from the sidebar
+
+Use **Custom Sidebar** to put a **Karakuri** shortcut directly below
+**Settings**. The shortcut opens Karakuri's flow list in a new tab. Install
+the plugin and set up its configuration file using the
+[Custom Sidebar instructions](https://elchininet.github.io/custom-sidebar/installation).
+
+Add these entries to the plugin's `order` list in the order shown. If Settings
+is already in the list, put Karakuri immediately after it. If the existing
+entries use numeric `order` values, give Karakuri the next position and adjust
+any entries that follow it. Replace the example URL with the address you use
+to reach Karakuri.
+
+```yaml
+order:
+  - item: /config
+    match: href
+    exact: true
+    bottom: true
+  - item: Karakuri
+    new_item: true
+    bottom: true
+    icon: mdi:source-branch
+    href: https://karakuri.example.com/flows
+    target: "_blank"
+```
+
+Reload Home Assistant in your browser after saving the sidebar configuration.
+
 ## Areas, floors, devices, and labels
 
 Karakuri reads Home Assistant's floors, areas, devices, entities, and labels.
