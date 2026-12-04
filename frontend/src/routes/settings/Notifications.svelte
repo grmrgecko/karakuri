@@ -14,8 +14,9 @@
     target_format: string;
     target_example: string;
     unavailable?: string;
+    supports_receive?: boolean;
   }
-  interface Endpoint { id: string; label: string; target: string }
+  interface Endpoint { id: string; label: string; target: string; receive?: boolean; allowed_senders?: string[] }
 
   let services = $state<Service[]>([]);
   let loading = $state(true);
@@ -84,7 +85,11 @@
     saving = true;
     formError = '';
     try {
-      const config = { service, credentials, endpoints };
+      const config = {
+        service, credentials,
+        endpoints: endpoints.map(({ allowed_senders, ...endpoint }) =>
+          endpoint.receive ? { ...endpoint, allowed_senders } : endpoint),
+      };
       if (editing) await api.connections.update(editing.id, { name, enabled, config });
       else await api.connections.create({ name, enabled, kind: 'notification', config });
       await connectionsStore.refresh();
@@ -126,6 +131,9 @@
           <h2 class="font-semibold">{connection.name}</h2>
           <p class="text-sm opacity-70">{serviceLabel(connection.config.service)} · {connection.enabled ? 'Enabled' : 'Disabled'}</p>
           <p class="text-sm mt-2">{((connection.config.endpoints ?? []) as Endpoint[]).map((e) => e.label).join(', ')}</p>
+          {#if connection.enabled && ((connection.config.endpoints ?? []) as Endpoint[]).some((e) => e.receive)}
+            <p class="text-sm mt-1">Receiving: {connection.status.state === 'connected' ? 'Listening' : connection.status.state === 'connecting' ? 'Starting' : 'Unavailable'}</p>
+          {/if}
           {#if connection.status.error}<p class="text-sm text-red-400 mt-2">{connection.status.error}</p>{/if}
         </div>
         {#if canWrite}
@@ -183,6 +191,16 @@
               <textarea id={`notify-endpoint-target-${index}`} class="input w-full font-mono text-sm" rows="3" bind:value={endpoint.target} placeholder={selected.target_example} required></textarea>
             {:else}
               <input id={`notify-endpoint-target-${index}`} class="input w-full" bind:value={endpoint.target} placeholder={selected.target_example} required />
+            {/if}
+            {#if selected.supports_receive}
+              <label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={endpoint.receive} /> Receive bot messages</label>
+              {#if endpoint.receive}
+                <label class="text-xs" for={`notify-endpoint-senders-${index}`}>Allowed sender IDs</label>
+                <input id={`notify-endpoint-senders-${index}`} type="password" class="input w-full"
+                  value={endpoint.allowed_senders?.join(', ') ?? ''}
+                  oninput={(event) => { endpoint.allowed_senders = event.currentTarget.value.split(',').map((id) => id.trim()).filter(Boolean); }} />
+                <p class="text-xs opacity-60">Comma-separated Telegram user IDs. Required for groups. Leave blank to accept the owner of a private chat.</p>
+              {/if}
             {/if}
             <button type="button" class="btn btn-secondary btn-sm self-end" onclick={() => { endpoints = endpoints.filter((_, i) => i !== index); }}>Remove endpoint</button>
           </fieldset>

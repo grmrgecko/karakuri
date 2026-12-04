@@ -5,12 +5,13 @@ import "github.com/grmrgecko/karakuri/pkg/flow"
 
 // Service describes one upstream provider and its settings fields.
 type Service struct {
-	ID            string           `json:"id"`
-	Label         string           `json:"label"`
-	ConfigSpec    []flow.FieldSpec `json:"config_spec"`
-	TargetFormat  string           `json:"target_format"`
-	TargetExample string           `json:"target_example"`
-	Unavailable   string           `json:"unavailable,omitempty"`
+	ID              string           `json:"id"`
+	Label           string           `json:"label"`
+	ConfigSpec      []flow.FieldSpec `json:"config_spec"`
+	TargetFormat    string           `json:"target_format"`
+	TargetExample   string           `json:"target_example"`
+	SupportsReceive bool             `json:"supports_receive,omitempty"`
+	Unavailable     string           `json:"unavailable,omitempty"`
 }
 
 // services preserves the original 36 notification service IDs, plus
@@ -148,7 +149,7 @@ var services = []Service{
 		{ID: "priority", Label: "Priority", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "tag", Label: "Tag", Type: flow.FieldString, Required: false, Control: ""},
 	}},
-	{ID: "telegram", Label: "Telegram", TargetFormat: "signed integer chat ID", TargetExample: "-1001234567890", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "telegram", SupportsReceive: true, Label: "Telegram", TargetFormat: "signed integer chat ID", TargetExample: "-1001234567890", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "api_token", Label: "Api token", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
 	{ID: "textmagic", Label: "TextMagic", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{

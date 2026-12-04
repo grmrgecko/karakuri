@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/grmrgecko/karakuri/pkg/flow"
+	"github.com/grmrgecko/karakuri/pkg/integrations/notification"
 	"go.uber.org/zap"
 )
 
@@ -97,6 +98,8 @@ type RunOptions struct {
 	// runs as the user who started them. Zero fails every connection and
 	// agent the run reaches.
 	RunAs uuid.UUID
+
+	notificationOrigin *notification.Origin
 }
 
 // resumeSpec is the stored wait a resume run continues.
@@ -253,6 +256,8 @@ type emission struct {
 
 // Run is one in-memory execution of a flow graph.
 type Run struct {
+	notificationOrigin *notification.Origin
+
 	id             uuid.UUID
 	flowID         uuid.UUID
 	flowName       string
@@ -440,6 +445,8 @@ func newRun(e *Engine, opts RunOptions) (*Run, error) {
 
 	ctx, cancelCause := context.WithCancelCause(e.baseCtx)
 	return &Run{
+		notificationOrigin: opts.notificationOrigin,
+
 		id:             uuid.New(),
 		flowID:         opts.FlowID,
 		flowName:       opts.FlowName,

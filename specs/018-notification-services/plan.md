@@ -89,7 +89,10 @@ limited cancellation and may occupy execution slots after callers time out.
 No live credentials are available for paid/cloud providers, so local checks do not
 claim delivery to every external service.
 
-## Planned two-way notification architecture
+## Two-way notification architecture
+
+Telegram uses the first implementation of these contracts. Other provider
+transports and companion setups remain in the rollout.
 
 ### Implement each provider in Karakuri
 
@@ -144,8 +147,8 @@ and setup. Existing connection graphs keep their configured bot identity.
   distinguish old events from fresh ones.
 - Store bounded receipt claims keyed by connection, provider account scope
   and stable event ID hash. Claim atomically before dispatch, retain through
-  that adapter's documented retry window, expire and purge on connection
-  deletion. Derive receipt IDs from stable provider identities, not body text.
+  that adapter's documented retry window, prune expired claims at intake
+  and purge claims on connection deletion. Derive receipt IDs from stable provider identities, not body text.
   Reject work at capacity and use provider backpressure where supported.
   Acknowledge only after the dispatch decision and independently of flow
   completion. Invalid and unauthorized traffic produces no receipt backlog.

@@ -2,7 +2,7 @@
 
 **Feature**: `specs/018-notification-services`
 **Created**: 2026-10-06
-**Status**: Outbound notifications implemented. Two-way provider support planned.
+**Status**: Outbound notifications and Telegram two-way support implemented. Other two-way providers planned.
 **Input**: Send notifications using every service supported by nikoksr/notify. Settings configure each service and its allowed endpoints. Let a message sent to any supported bot-capable provider start a flow that processes it and responds. Implement each provider in Karakuri using provider SDKs or direct protocol calls.
 
 ## User scenarios and testing

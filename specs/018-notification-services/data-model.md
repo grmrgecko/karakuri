@@ -38,7 +38,7 @@
 - **Receipt claims.** An additive table holds connection ID, an account-scoped
   provider event ID hash and expiry with a unique claim constraint.
   Expire promptly and delete with the connection. Receipts do not retain
-  messages or initiate work and do not need to be restored from backups.
+  messages or initiate work. They are included by the normal model backup.
 - **Runtime.** Driver contexts, provider consumer leases, receive status,
   checkpoints for transport-specific reconnect and trigger subscriptions
   live in memory. Retire them on disable, rearm, replacement or shutdown.

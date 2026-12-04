@@ -111,6 +111,8 @@
     'mqtt-device',
     'memory-store',
     'notification-endpoint',
+    'notification-receive-endpoint',
+    'notification-receive-connection',
     'dashboard-picker',
     'dashboard-widgets',
     'choices',
@@ -303,12 +305,12 @@
   }
 
   // notificationEndpoints reads only the approved IDs from the selected service.
-  function notificationEndpoints(): { id: string; label: string }[] {
+  function notificationEndpoints(receiving = false): { id: string; label: string }[] {
     const connection = $connectionsStore.connections.find((c) => c.id === str('connection') && c.kind === 'notification');
     if (!connection?.enabled) return [];
     const endpoints = connection.config.endpoints;
     return Array.isArray(endpoints) ? endpoints.filter((e): e is { id: string; label: string } =>
-      !!e && typeof e.id === 'string' && typeof e.label === 'string') : [];
+      !!e && typeof e.id === 'string' && typeof e.label === 'string' && (!receiving || e.receive === true)) : [];
   }
 
   // Dashboards and their placements for the dashboard command node. The
@@ -1606,8 +1608,21 @@
               {/if}
             </div>
           {/if}
-        {:else if editor === 'notification-endpoint'}
-          {@const endpoints = notificationEndpoints()}
+        {:else if editor === 'notification-receive-connection'}
+          {@const connections = $connectionsStore.connections.filter((c) =>
+            c.enabled && c.kind === 'notification' && Array.isArray(c.config.endpoints) &&
+            c.config.endpoints.some((endpoint) => endpoint?.receive === true))}
+          <select id={inputId} class="input w-full text-sm" value={str(field.id)} onchange={(e) => setString(field.id, e.currentTarget.value)}>
+            <option value="">(select a receiving notification service)</option>
+            {#if str(field.id) && !connections.some((c) => c.id === str(field.id))}
+              <option value={str(field.id)}>{str(field.id)} (unavailable)</option>
+            {/if}
+            {#each connections as connection (connection.id)}
+              <option value={connection.id}>{connection.name}</option>
+            {/each}
+          </select>
+        {:else if editor === 'notification-endpoint' || editor === 'notification-receive-endpoint'}
+          {@const endpoints = notificationEndpoints(editor === 'notification-receive-endpoint')}
           <select id={inputId} class="input w-full text-sm" value={str(field.id)} onchange={(e) => setString(field.id, e.currentTarget.value)}>
             <option value="">(select an allowed endpoint)</option>
             {#if str(field.id) && !endpoints.some((e) => e.id === str(field.id))}

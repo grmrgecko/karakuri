@@ -30,6 +30,7 @@ func All() []any {
 		&MQTTDeviceState{},
 		&AutoImportTombstone{},
 		&Connection{},
+		&NotificationReceipt{},
 		&DashboardGroup{},
 		&DashboardGroupAccess{},
 		&Dashboard{},

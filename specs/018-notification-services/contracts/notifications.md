@@ -23,11 +23,12 @@ when supplied through parameter inputs. No raw receiver URL or credential can
 be supplied by the node. On success the input envelope passes through unchanged;
 on failure the engine routes a sanitized nonretryable error.
 
-## Planned two-way contracts
+## Two-way contracts
 
 Settings add an optional `receive` object to connection config for
-provider-specific receiver settings and an opt-in `receive` flag on approved
-endpoints, with sender restrictions where required. The catalog reports
+provider-specific receiver settings when required, and an opt-in
+`endpoints[].receive` flag. Telegram uses the existing token and encrypts
+`endpoints[].allowed_senders` alongside each chat target. The catalog reports
 inbound transports, conversation types, reply support, prerequisites and
 unavailable reasons. Endpoint discovery can expose receiving eligibility
 with the same permissions as existing endpoint discovery. Existing send

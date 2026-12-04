@@ -122,3 +122,29 @@ and `send_notification`. Create and edit services with the connection tools
 `api:connections:read`, and direct sends need `api:connections:invoke`. A
 flow's Send notification node needs neither. Whoever may edit and deploy the
 flow decides what it sends, as with any node that uses a connection.
+
+## Telegram bot messages
+
+Create or edit a Telegram service with your bot token. For each chat the bot
+should listen to, add its numeric chat ID as an endpoint and enable
+**Receive bot messages**. In a private chat, the chat owner is approved by
+default. For a group or supergroup, enter the numeric IDs of the people
+allowed to trigger flows. Telegram may only deliver addressed commands or
+replies in groups where the bot has privacy mode enabled.
+
+Use a bot that is free to poll for updates. A webhook or another polling
+client for the same bot can block receiving. Settings shows the receive
+status, including authentication and polling errors.
+
+In the **Network** folder, add **Bot message** and select the service and
+receiving endpoint. Connect your processing steps and **Reply to bot message**.
+For an echo, wire the two nodes together and set the reply to
+`You said: {{ payload.text }}`. Deploy and enable the flow before sending
+the message. Replies go back to the originating Telegram message or topic.
+A draft test can use a sample such as `{"text":"status"}`. Reply requires a
+live incoming message. A settings change or process restart invalidates a
+pending reply. Use Send notification for an explicit send to a saved endpoint.
+
+Receiving is best effort, and messages sent before the trigger was armed
+are skipped. Accepted text is visible to users with access to the flow's
+run history.

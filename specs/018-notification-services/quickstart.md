@@ -90,3 +90,26 @@ Restart `karakuri-dev.service`, verify active state and localhost:8080.
 - Provider fixture results cover the direct clients exercised locally.
   Live third-party delivery and the planned incoming and reply paths are
   separate checks.
+
+## Telegram verification on 2026-12-04
+
+- Server build and targeted server tests passed. The Telegram transport
+  fixture sent an approved and unapproved group message and replayed the
+  batch. Only the approved update was dispatched once. Its reply addressed
+  the source message and thread. The fixture also checked refusal after a
+  driver replacement.
+- Frontend checks passed. In Chromium, the settings panel displayed the
+  receiving and sender controls. Switching services on the canvas changed
+  the endpoint list, excluded the send-only endpoint and kept the former
+  selection visible as unavailable. Screenshots captured each tested state.
+  The console showed a 404 when asking for the temporary draft's nonexistent
+  last run.
+- MCP verified sender masking, an unchanged-value settings edit, trigger
+  output from a sample, and refusal to reply to a synthetic event. Test flows
+  and the temporary settings connection were removed. The development service
+  stayed active and its configured address answered HTTP.
+- Telegram round trips were exercised with a fixture. Discord, Twilio and
+  other provider receive/reply implementations remain pending.
+- One later server run failed the queued-wait redeploy assertion
+  `TestRedeployResumesQueuedWaitsOnNewVersion`. The same server package set
+  passed on rerun.

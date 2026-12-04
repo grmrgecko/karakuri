@@ -1076,6 +1076,12 @@ reuse the deleted identity. Draft tests use the same data as deployed runs.
 Standalone node tests have a temporary private identity, while global tests
 change the shared database.
 
+## Receiving bot messages
+
+Use **Bot message** to start a deployed flow from an approved Telegram chat.
+Connect **Reply to bot message** after any processing steps to respond to
+the original conversation. See [notification services](notifications.md#telegram-bot-messages).
+
 ## Sending notifications
 
 The Network `notification` node selects a notification connection and one

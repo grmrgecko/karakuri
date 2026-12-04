@@ -46,6 +46,8 @@ func RegisterAll(reg engine.NodeRegistrar) {
 	reg.Register(LogEventNode{})
 	reg.Register(EventLoggedNode{})
 	reg.Register(NotificationNode{})
+	reg.Register(BotMessageNode{})
+	reg.Register(BotReplyNode{})
 	reg.Register(DelayNode{})
 	reg.Register(WaitUntilNode{})
 	reg.Register(ConditionWaitNode{})

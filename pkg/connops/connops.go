@@ -419,6 +419,9 @@ func Delete(ctx context.Context, c *models.Connection) error {
 		if err := models.DeleteConnectionAccess(tx, c.ID); err != nil {
 			return err
 		}
+		if err := tx.Delete(&models.NotificationReceipt{}, "connection_id = ?", c.ID).Error; err != nil {
+			return err
+		}
 		return tx.Delete(&models.Connection{}, "id = ?", c.ID).Error
 	})
 	if err != nil {

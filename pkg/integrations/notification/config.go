@@ -22,9 +22,11 @@ const Mask = "••••••"
 
 // Endpoint binds a stable author-facing ID to one private provider target.
 type Endpoint struct {
-	ID     string `json:"id"`
-	Label  string `json:"label"`
-	Target string `json:"target,omitempty"`
+	ID             string   `json:"id"`
+	Label          string   `json:"label"`
+	Target         string   `json:"target,omitempty"`
+	Receive        bool     `json:"receive,omitempty"`
+	AllowedSenders []string `json:"allowed_senders,omitempty"`
 }
 
 // Config is encrypted with the application's existing connection key.
@@ -108,6 +110,7 @@ func (c Config) Validate() error {
 		return fmt.Errorf("notification settings require 1–100 allowed endpoints")
 	}
 	seen := map[string]bool{}
+	receivers := map[int64]bool{}
 	for _, e := range c.Endpoints {
 		if !endpointID.MatchString(e.ID) || seen[e.ID] {
 			return fmt.Errorf("notification endpoint IDs must be unique and use 1–64 letters, digits, underscores or hyphens")
@@ -121,6 +124,30 @@ func (c Config) Validate() error {
 		}
 		if err := validateTarget(c.Service, s.TargetFormat, e.Target); err != nil {
 			return fmt.Errorf("notification endpoint %q: %s", e.ID, err)
+		}
+		if len(e.AllowedSenders) != 0 && !e.Receive {
+			return fmt.Errorf("enable receiving before adding allowed senders for endpoint %q", e.ID)
+		}
+		if e.Receive {
+			if !s.SupportsReceive {
+				return fmt.Errorf("this notification service does not support receiving")
+			}
+			chat, _ := strconv.ParseInt(e.Target, 10, 64)
+			if receivers[chat] {
+				return fmt.Errorf("receiving endpoints must use distinct chats")
+			}
+			receivers[chat] = true
+			if len(e.AllowedSenders) > 100 || (chat < 0 && len(e.AllowedSenders) == 0) {
+				return fmt.Errorf("endpoint %q requires 1–100 approved senders for a group", e.ID)
+			}
+			senders := make(map[int64]bool)
+			for _, raw := range e.AllowedSenders {
+				id, err := strconv.ParseInt(raw, 10, 64)
+				if err != nil || id <= 0 || senders[id] {
+					return fmt.Errorf("endpoint %q requires distinct positive Telegram sender IDs", e.ID)
+				}
+				senders[id] = true
+			}
 		}
 	}
 	return validateCredentials(c)
@@ -343,6 +370,9 @@ func MaskConfig(cfg map[string]any) error {
 		if c.Endpoints[i].Target != "" {
 			c.Endpoints[i].Target = Mask
 		}
+		if len(c.Endpoints[i].AllowedSenders) > 0 {
+			c.Endpoints[i].AllowedSenders = []string{Mask}
+		}
 	}
 	configMap(c, cfg)
 	return nil
@@ -381,17 +411,24 @@ func RestoreConfig(cfg, stored map[string]any) error {
 			c.Credentials[k] = value
 		}
 	}
-	targets := map[string]string{}
+	endpoints := map[string]Endpoint{}
 	for _, e := range old.Endpoints {
-		targets[e.ID] = e.Target
+		endpoints[e.ID] = e
 	}
 	for i, e := range c.Endpoints {
 		if e.Target == Mask {
-			value := targets[e.ID]
+			value := endpoints[e.ID].Target
 			if value == "" {
 				return fmt.Errorf("re-enter target for notification endpoint %q", e.ID)
 			}
 			c.Endpoints[i].Target = value
+		}
+		if len(e.AllowedSenders) == 1 && e.AllowedSenders[0] == Mask {
+			saved := endpoints[e.ID]
+			if len(saved.AllowedSenders) == 0 || saved.Target != c.Endpoints[i].Target {
+				return fmt.Errorf("re-enter approved senders for endpoint %q", e.ID)
+			}
+			c.Endpoints[i].AllowedSenders = saved.AllowedSenders
 		}
 	}
 	configMap(c, cfg)
@@ -423,7 +460,7 @@ func EndpointList(raw []byte) ([]Endpoint, error) {
 	}
 	out := make([]Endpoint, 0, len(c.Endpoints))
 	for _, e := range c.Endpoints {
-		out = append(out, Endpoint{ID: e.ID, Label: e.Label})
+		out = append(out, Endpoint{ID: e.ID, Label: e.Label, Receive: e.Receive})
 	}
 	return out, nil
 }

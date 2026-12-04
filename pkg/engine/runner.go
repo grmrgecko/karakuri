@@ -12,6 +12,7 @@ import (
 	"github.com/grmrgecko/karakuri/pkg/access"
 	"github.com/grmrgecko/karakuri/pkg/expr"
 	"github.com/grmrgecko/karakuri/pkg/flow"
+	"github.com/grmrgecko/karakuri/pkg/integrations/notification"
 	"github.com/grmrgecko/karakuri/pkg/models"
 	"go.uber.org/zap"
 )
@@ -196,7 +197,13 @@ func (r *Runner) Rearm(flowID uuid.UUID) {
 			runAs:     runAs,
 			state:     make(map[string]any),
 		}
-		emit := r.emitFunc(f, version, &g, t.node.ID)
+		start := r.emitFunc(f, version, &g, t.node.ID)
+		tc.emitNotification = func(msg *Msg, origin *notification.Origin) {
+			if userCtx.Err() == nil {
+				start(msg, origin)
+			}
+		}
+		emit := func(msg *Msg) { start(msg, nil) }
 		trigger := t.trigger
 		nodeID := t.node.ID
 		go func() {
@@ -254,7 +261,7 @@ func (e *Engine) armedConfig(f *models.Flow, g *flow.Graph, n *flow.Node, runAs 
 
 // emitFunc builds the emit callback for one armed trigger node: every emitted
 // message starts a run of the deployed graph seeded through that node.
-func (r *Runner) emitFunc(f *models.Flow, version *models.FlowVersion, g *flow.Graph, nodeID string) func(*Msg) {
+func (r *Runner) emitFunc(f *models.Flow, version *models.FlowVersion, g *flow.Graph, nodeID string) func(*Msg, *notification.Origin) {
 	version.ApplySettings(f)
 	flowID := f.ID
 	flowName := f.Name
@@ -262,21 +269,22 @@ func (r *Runner) emitFunc(f *models.Flow, version *models.FlowVersion, g *flow.G
 	versionID := version.ID
 	errorFlowID := f.ErrorFlowID
 	runAs := RunAsFor(f, version)
-	return func(msg *Msg) {
+	return func(msg *Msg, origin *notification.Origin) {
 		if msg == nil {
 			msg = &Msg{}
 		}
 		if _, err := r.eng.RunFlow(RunOptions{
-			FlowID:        flowID,
-			FlowName:      flowName,
-			FlowSlug:      flowSlug,
-			FlowVersionID: versionID,
-			TriggerNodeID: nodeID,
-			Graph:         g,
-			InitialMsg:    msg,
-			ErrorFlowID:   errorFlowID,
-			DurableWaits:  true,
-			RunAs:         runAs,
+			FlowID:             flowID,
+			FlowName:           flowName,
+			FlowSlug:           flowSlug,
+			FlowVersionID:      versionID,
+			TriggerNodeID:      nodeID,
+			Graph:              g,
+			InitialMsg:         msg,
+			ErrorFlowID:        errorFlowID,
+			DurableWaits:       true,
+			RunAs:              runAs,
+			notificationOrigin: origin,
 		}); err != nil {
 			r.log.Warn("trigger emit dropped",
 				zap.String("flow_id", flowID.String()),
@@ -290,11 +298,12 @@ func (r *Runner) emitFunc(f *models.Flow, version *models.FlowVersion, g *flow.G
 // run exists yet, so Debug is a log-only no-op and the state store is scoped
 // to the armed trigger instance.
 type triggerCtx struct {
-	eng       *Engine
-	flowID    uuid.UUID
-	versionID uint
-	nodeID    string
-	meta      NodeMeta
+	emitNotification func(*Msg, *notification.Origin)
+	eng              *Engine
+	flowID           uuid.UUID
+	versionID        uint
+	nodeID           string
+	meta             NodeMeta
 	// ports is the trigger's resolved signature, so an armed trigger reports
 	// the same output ports the graph was validated against.
 	ports flow.PortSet
@@ -507,3 +516,8 @@ func (c *triggerCtx) Skipped(msg *Msg, reason string) {
 
 // FlowID returns the armed trigger's flow.
 func (c *triggerCtx) FlowID() string { return c.flowID.String() }
+
+// EmitNotification starts a live notification run with its private origin.
+func (c *triggerCtx) EmitNotification(msg *Msg, origin *notification.Origin) {
+	c.emitNotification(msg, origin)
+}

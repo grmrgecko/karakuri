@@ -47,14 +47,16 @@ requires independent implementation agents or a new branch.
   and provider API calls in `pkg/integrations/notification/send.go`. Verify the
   existing catalog, HTTP/SMTP behavior, and migrated Telegram and Discord wire
   requests through the Makefile.
-- [ ] T015 Add encrypted receive settings, endpoint approval and sender
+- [x] T015 Add encrypted receive settings, endpoint approval and sender
   approval. Cover masked REST/MCP round trips and legacy settings.
-- [ ] T016 Add the Bot message trigger, server-only reply origin, receipt
+- [x] T016 Add the Bot message trigger, server-only reply origin, receipt
   deduplication and Reply to bot message with deployment and access checks.
-- [ ] T017 Implement native polling, persistent-session and authenticated
-  callback paths in Karakuri, starting with Telegram, Discord and Twilio.
+- [x] T017 Implement Telegram polling, sender approval and Telegram replies.
+- [ ] T020 Implement Discord persistent-session receiving and Twilio
+  authenticated callbacks with exact-origin replies.
 - [ ] T018 Implement the other chat, SMS, email and companion provider modes
   in the [coverage matrix](providers.md) using provider SDKs or direct protocols.
-- [ ] T019 Add the receiving controls and endpoint picker. Complete
-  provider setup guides and the live and fixture checks in
-  [quickstart.md](quickstart.md).
+- [x] T019 Add receiving controls, endpoint picker, Telegram setup and
+  fixture, MCP and browser checks.
+- [ ] T021 Complete setup and verification for additional receiving providers
+  using [quickstart.md](quickstart.md).

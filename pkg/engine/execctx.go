@@ -7,8 +7,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/grmrgecko/karakuri/pkg/access"
 	"github.com/grmrgecko/karakuri/pkg/expr"
 	"github.com/grmrgecko/karakuri/pkg/flow"
+	"github.com/grmrgecko/karakuri/pkg/integrations/notification"
 	"github.com/grmrgecko/karakuri/pkg/nodeapi"
 	"go.uber.org/zap"
 )
@@ -343,4 +345,25 @@ func (c *execCtx) ControlChain() (int, []string) {
 		}
 	}
 	return depth, chain
+}
+
+// ReplyNotification checks live authorization and replies through the accepting connection.
+func (c *execCtx) ReplyNotification(ctx context.Context, subject, text string) error {
+	origin := c.run.notificationOrigin
+	if origin == nil {
+		return fmt.Errorf("reply requires a live Bot message trigger")
+	}
+	id := origin.ConnectionID()
+	if err := access.CheckRunConnection(c.run.runAs, id); err != nil {
+		return err
+	}
+	value, err := c.run.eng.resolveConnection(id)
+	if err != nil {
+		return err
+	}
+	driver, ok := value.(*notification.Driver)
+	if !ok {
+		return fmt.Errorf("notification connection is unavailable")
+	}
+	return origin.Reply(ctx, driver, subject, text)
 }
