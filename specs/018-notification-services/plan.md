@@ -1,18 +1,22 @@
 # Design plan: Configured notification services
 
-**Feature**: `specs/018-notification-services` | **Date**: 2026-10-06 | **Spec**: [spec.md](spec.md)
+**Feature**: `specs/018-notification-services` | **Date**: 2026-10-06 | **Updated**: 2026-12-04 | **Spec**: [spec.md](spec.md)
 
 ## Summary
 
-Add notification settings and a server action node using nikoksr/notify v1.6.0.
-The service owns credentials and named endpoint targets. Flow config contains
-only connection and endpoint IDs plus notification templates.
+Karakuri sends to the existing notification catalog through direct provider
+clients. The connection owns credentials and allowed targets. Flows store
+connection and endpoint IDs plus templates. Planned two-way support uses
+the same flow nodes across chat, SMS and email providers.
 
 ## Technical context
 
-- Go 1.26.5 and Svelte 5; pin the latest tagged notify release, v1.6.0.
-- `pkg/integrations/notification` owns the 36-variant catalog, validation,
-  nested secret handling, per-send notifier construction and delivery.
+- Go 1.26.5 and Svelte 5. The catalog retains 36 service variants plus
+  Karakuri dashboard alerts.
+- `pkg/integrations/notification` owns provider implementations, validation,
+  nested secret handling and per-send client construction.
+- Telegram sends use `github.com/go-telegram/bot`, Discord uses `discordgo`,
+  Matrix uses `mautrix` and other providers use their SDK or HTTP protocol.
 - Existing encrypted Connection rows own settings; no tables, keys or migrations.
 - `pkg/connops` resolves running notification drivers; REST and MCP use it.
 - `frontend/src/routes/settings/Notifications.svelte` renders catalog-driven
@@ -40,20 +44,19 @@ restore hooks for structured secrets; notification hooks redact credential field
 and all endpoint targets. Sentinels restore by stable endpoint ID, never position.
 Service type is fixed after creation. Removed endpoint targets are discarded.
 
-Drivers start without contacting providers. Construct a fresh notifier only after
-checking enabled state and exact endpoint membership. Register only the selected
-receiver and never use notify's process-global singleton. Use upstream adapters
-where correct, and owned wrappers for allocation/lifecycle/delivery defects.
+Send-only drivers start without contacting providers. Construct a fresh
+provider client after checking enabled state and exact endpoint membership.
+A provider send takes the single resolved target directly. Karakuri uses
+provider SDKs and implements the provider HTTP or socket operations it needs.
 FCM must use explicit inline credentials and inspect rejected-token responses;
 Lark must not create a hidden heartbeat; SMTP uses a cancellable connection.
 LINE Notify and the WhatsApp stub appear unavailable with reasons.
 
 A send acquires a cancellable four-slot lease. Its worker retains that lease until
 the underlying operation ends, even if the caller's deadline has already expired.
-Context-aware adapters stop network work; several legacy SDKs only check context
-before I/O and may finish later. Do not claim that a timeout proves non-delivery.
-Bound clients where injection is available; adapter-owned HTTP clients do not
-follow redirects. Keep upstream errors private because
+Context-aware clients stop network work, but delivery may already have been
+accepted. HTTP clients supplied by Karakuri have a timeout and refuse
+redirects. Keep upstream errors private because
 they can contain credentials, receiver addresses and response bodies; public
 errors state the failure category without raw upstream text.
 
@@ -84,4 +87,124 @@ selection/parameter ports in the browser, capture screenshots and check console.
 Importing all providers adds their SDK dependency trees. Some upstream SDKs have
 limited cancellation and may occupy execution slots after callers time out.
 No live credentials are available for paid/cloud providers, so local checks do not
-claim delivery to every external service. No unresolved product decisions remain.
+claim delivery to every external service.
+
+## Planned two-way notification architecture
+
+### Implement each provider in Karakuri
+
+Keep the `notification` connection kind, service IDs, endpoint IDs, masked
+secret handling and public send contracts. Use the provider SDK directly
+where it supplies the needed operations. Implement transport calls in
+Karakuri where needed. The existing service switch dispatches sends and
+provider implementations own their specific lifecycle and receive/reply
+logic. Share connection policy, normalized events and the two node contracts.
+There is no separate registry, notification framework, or external bot
+runtime to maintain. The outbound migration removes `nikoksr/notify`.
+
+The [provider matrix](providers.md) accounts for each existing variant.
+Implement transport families in slices, then complete all supported rows.
+A catalog entry is advertised as two-way after the provider-specific
+fixtures pass. App replacements for webhook-only variants have distinct IDs
+and setup. Existing connection graphs keep their configured bot identity.
+
+### Connection lifecycle and ingress
+
+- Add optional inbound configuration to the encrypted connection settings.
+  Reuse endpoint IDs, add opt-in receiving and separate allowed sender IDs
+  for shared conversations, and mask private values. Existing rows remain
+  send-only until opted in. Resolve an incoming provider account,
+  conversation and sender to exactly one configured receiving endpoint.
+  Reject ambiguous bindings on save where the provider ID is known and at
+  arming or intake otherwise. Compare canonical account-scoped stable IDs.
+- For poll and stream transports, use the driver's context, a lease scoped to
+  the actual provider consumer identity and bounded reconnect/backoff. Use
+  provider-supported resume where it does not replay traffic from before
+  arming. Apply provider-supported rate-limit delays. Publish sanitized
+  credential, permission, disconnect and competing consumer status. Leave
+  configured send availability independent of receiving state.
+- Route public provider callbacks to a dedicated connection-scoped ingress in
+  `pkg/http`. The connection ID is routing only. The provider adapter must
+  validate the original request using its official signature or token
+  protocol, timestamp and replay rules where available, and verify that its
+  account or tenant matches the connection. Handle setup challenges and
+  required acknowledgements without starting a run. Use bounded bodies and
+  batches, trusted public endpoint configuration and an explicit opt-in.
+  Use a documented authenticated relay for providers whose inbound format
+  cannot be verified directly. Never take reply URLs from arbitrary message
+  content or accept redirects to a different provider host.
+- Filter off-account, unauthorized and unsupported traffic before it reaches
+  the engine. Suppress self-messages, bot messages and automated mail where
+  reliably identified. Normalize accepted text and safe message metadata.
+  Dispatch each event to matching subscriptions with independent envelopes.
+  Use deployed triggers, rearm on connection change, and check cancellation,
+  current driver identity and the version's run user's current access right
+  before emit. Use a transport-specific boundary to skip traffic sent while
+  disarmed. Mark an adapter incapable of safe catch-up if it cannot reliably
+  distinguish old events from fresh ones.
+- Store bounded receipt claims keyed by connection, provider account scope
+  and stable event ID hash. Claim atomically before dispatch, retain through
+  that adapter's documented retry window, expire and purge on connection
+  deletion. Derive receipt IDs from stable provider identities, not body text.
+  Reject work at capacity and use provider backpressure where supported.
+  Acknowledge only after the dispatch decision and independently of flow
+  completion. Invalid and unauthorized traffic produces no receipt backlog.
+  A crash after claiming and before dispatch can lose an event. Receipts do
+  not store message bodies, queue runs or replay work on restart.
+
+### Flow authoring and safe replies
+
+Register `notification-message` (Bot message) and `notification-reply`
+(Reply to bot message) in `pkg/nodes/core`. The trigger uses a connection
+field and one eligible endpoint. Test execution uses ordinary supplied
+payloads. Catalog and connection discovery drive dependent settings and
+pickers. Draft saves permit incomplete config. Deployment and arming validate
+resolved settings and use access, including dependencies resolved through
+parameter ports at arming. Keep stale choices visibly invalid.
+
+Give the built-in reply node read access to a private, typed origin attached
+to a live run by the trusted trigger path. Extend the engine's built-in
+context as needed. Do not carry reply authority in `Msg`, script arguments,
+run variables, public run options, serialized waits or the plugin protocol.
+Copies of the payload, manual tests, reruns and runs restored across process
+restart cannot acquire an origin. Ordinary nodes and value edges can transform
+the text without changing the destination. In-memory waits within that same
+live run preserve the origin until policy expiry.
+
+The origin binds account, provider event, endpoint, original conversation
+and optional thread or reply credential. It also binds the settings revision
+used when accepting the message. Resolve the current running connection and
+verify its account, receiving config, endpoint, sender and the live run
+user's access immediately before network I/O. Refuse a changed destination,
+expired window or removed thread. An adapter can reply in the same
+conversation when it never offered thread context. It cannot silently
+flatten a known thread or substitute a user-supplied address. Provider
+callback acknowledgements are independent of flow reply timing. For fast
+reply tokens, enforce the deadline or use a provider-documented asynchronous
+reply to the verified origin. Use nonretryable sanitized failures and the
+existing send concurrency and timeout rules.
+
+### Compatibility and rollout
+
+1. Add receiving config and catalog fields, normalized trigger and
+   private reply context. Prove the shared contract with a polling chat,
+   persistent chat stream and authenticated SMS/webhook adapter in the first
+   implementation slice. Telegram, Discord and Twilio are representative
+   fixtures for those three paths.
+2. Implement remaining chat adapters, including separate app modes, then
+   SMS and email companions and restricted provider cases in the
+   [provider matrix](providers.md). Keep both outbound regression and
+   inbound/reply fixtures for each adapter. Preserve each working send
+   contract while adding the needed provider methods.
+3. Finish provider-specific setup in [the notification guide](../../docs/notifications.md)
+   and introduce the two flow nodes in the flow authoring guide as providers
+   ship. Review readiness with [the verification sequence](quickstart.md).
+   Keep unsupported reasons visible. The three representative fixtures do
+   not complete provider coverage.
+
+Existing databases, flow JSON, REST/MCP send calls, exports, backup keys and
+encrypted settings remain readable. Receipt storage uses an additive
+migration. Deploy and invoke still use current permissions. Provider modes
+requiring new credentials get optional fields or distinct service entries,
+with explicit setup and stable old IDs. Send verification exercises the saved destinations, payload formats and
+error handling after the direct provider migration.

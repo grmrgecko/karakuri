@@ -21,7 +21,7 @@ type notificationSendInput struct {
 
 // addNotificationTools shares settings discovery and sends with REST and nodes.
 func addNotificationTools(s *mcp.Server) {
-	mcp.AddTool(s, &mcp.Tool{Name: "list_notification_services", Description: "List every notify service variant with settings fields, endpoint formats and unavailable reasons."}, func(ctx context.Context, req *mcp.CallToolRequest, in struct{}) (*mcp.CallToolResult, any, error) {
+	mcp.AddTool(s, &mcp.Tool{Name: "list_notification_services", Description: "List notification providers with settings fields, endpoint formats and unavailable reasons."}, func(ctx context.Context, req *mcp.CallToolRequest, in struct{}) (*mcp.CallToolResult, any, error) {
 		if err := requirePermission(ctx, perm.PermConnectionsRead); err != nil {
 			return nil, nil, err
 		}

@@ -22,3 +22,48 @@ Subject/body support normal interpolation. Endpoint IDs are literal, including
 when supplied through parameter inputs. No raw receiver URL or credential can
 be supplied by the node. On success the input envelope passes through unchanged;
 on failure the engine routes a sanitized nonretryable error.
+
+## Planned two-way contracts
+
+Settings add an optional `receive` object to connection config for
+provider-specific receiver settings and an opt-in `receive` flag on approved
+endpoints, with sender restrictions where required. The catalog reports
+inbound transports, conversation types, reply support, prerequisites and
+unavailable reasons. Endpoint discovery can expose receiving eligibility
+with the same permissions as existing endpoint discovery. Existing send
+requests, responses and graph fields retain their current meaning. Details
+of the additive fields follow [the data model](../data-model.md).
+
+A connection-scoped callback, proposed as `/api/notification_ingress/{id}`,
+exists only for a configured callback adapter. Request format, authentication,
+challenge response and success response follow the provider's envelope.
+The callback never waits for flow output. It is separate from flow webhooks,
+connection CRUD and direct send endpoints.
+
+**Bot message** (`notification-message`) selects a connection and one
+receive-enabled endpoint. Its `out` port emits an object. For example:
+
+```json
+{
+  "text": "status",
+  "provider": "slack",
+  "connection_id": "e29cb6ef-e0d4-4f12-a7f8-4b84acd908a3",
+  "endpoint_id": "home",
+  "message_id": "1712592000.000100",
+  "sent_at": "2026-12-04T16:00:00Z",
+  "conversation_type": "direct"
+}
+```
+
+Text, provider, connection and endpoint are required. Optional fields
+include opaque `message_id`, RFC 3339 `sent_at`, `conversation_type`
+(`direct`, `group`, `email` or `sms`), and `subject` when available.
+Sample test runs supply a local payload and cannot establish a live origin.
+
+**Reply to bot message** (`notification-reply`) takes the current message,
+required response text template, optional subject where applicable, and the
+ordinary notification timeout. It uses only the originating live run for
+destination and thread data. It passes the input to `out` on successful
+acceptance and routes sanitized nonretryable failures to `error`. Lack of
+live origin is a failure, including tests with copied provider payloads.
+Ordinary Send notification remains the action for explicit allowed destinations.

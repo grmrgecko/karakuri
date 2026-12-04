@@ -13,7 +13,7 @@ type Service struct {
 	Unavailable   string           `json:"unavailable,omitempty"`
 }
 
-// services covers the 33 directories and 36 variants in notify v1.6.0, plus
+// services preserves the original 36 notification service IDs, plus
 // Karakuri's own dashboard alerts.
 var services = []Service{
 	{ID: "dashboard", Label: "Karakuri dashboard", TargetFormat: "dashboard ID or slug", TargetExample: "hallway-panel", Unavailable: "", ConfigSpec: []flow.FieldSpec{
@@ -183,7 +183,7 @@ var services = []Service{
 		{ID: "token", Label: "Token", Type: flow.FieldString, Required: false, Control: "password"},
 		{ID: "encoding_aes_key", Label: "Encoding AES key", Type: flow.FieldString, Required: false, Control: "password"},
 	}},
-	{ID: "whatsapp", Label: "WhatsApp", TargetFormat: "contact", TargetExample: "15551234567", Unavailable: "The upstream WhatsApp adapter is a no-op and cannot deliver notifications.", ConfigSpec: []flow.FieldSpec{}},
+	{ID: "whatsapp", Label: "WhatsApp", TargetFormat: "contact", TargetExample: "15551234567", Unavailable: "WhatsApp Business Cloud delivery is unavailable.", ConfigSpec: []flow.FieldSpec{}},
 }
 
 // Services returns the stable settings catalog without credentials.

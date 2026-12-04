@@ -36,3 +36,30 @@ have adapters. Syslog requires platform-specific implementation.
 Sources: [notify v1.6.0](https://github.com/nikoksr/notify/tree/v1.6.0),
 [official LINE Notify retirement](https://notify-bot.line.me/), and dependency
 source for each constructor and Send implementation.
+
+## Provider implementation decision
+
+Karakuri implements each provider directly using its SDK or protocol.
+The previous `Notifier` interface only exposes sending, and Apprise has
+the same outbound focus. Sending now uses direct SDK and protocol calls
+through the existing service switch. Telegram uses
+`github.com/go-telegram/bot`, with native methods for message delivery and
+reply. Keep existing service and endpoint identifiers independent of the
+chosen client.
+[Previous notify interface](https://pkg.go.dev/github.com/nikoksr/notify@v1.6.0#Notifier),
+[Telegram Bot Go module](https://github.com/go-telegram/bot),
+[Apprise API](https://github.com/caronc/apprise-api).
+
+Matterbridge, goim and the TypeScript Chat SDK cover some two-way platforms.
+Their coverage leaves gaps in the existing SMS, email and chat catalog.
+They also add their own runtime and configuration. The native Go clients
+and protocol calls fit Karakuri's existing connection and flow lifecycle.
+[Matterbridge](https://github.com/42wim/matterbridge),
+[goim](https://github.com/godeps/goim),
+[Chat SDK platform matrix](https://chat-sdk.dev/docs/platform-adapters).
+
+Providers share normalized flow input and a private run-bound reply origin.
+A public callback acknowledges input independently of the flow. The reply uses
+the provider's supported reply method and reports expiry through the error
+output. The provider matrix records which modes need new app registrations,
+inbound routes or approved credentials.

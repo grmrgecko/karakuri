@@ -40,3 +40,21 @@ Catalog/config precede persistence and settings. Adapters depend on catalog cont
 Send operations precede the node and endpoint picker. Settings and transport checks
 use the completed shared rules. Documentation follows the final contract. No phase
 requires independent implementation agents or a new branch.
+
+## Direct providers and two-way messages
+
+- [x] T014 Replace the outbound send dependency with native provider SDKs
+  and provider API calls in `pkg/integrations/notification/send.go`. Verify the
+  existing catalog, HTTP/SMTP behavior, and migrated Telegram and Discord wire
+  requests through the Makefile.
+- [ ] T015 Add encrypted receive settings, endpoint approval and sender
+  approval. Cover masked REST/MCP round trips and legacy settings.
+- [ ] T016 Add the Bot message trigger, server-only reply origin, receipt
+  deduplication and Reply to bot message with deployment and access checks.
+- [ ] T017 Implement native polling, persistent-session and authenticated
+  callback paths in Karakuri, starting with Telegram, Discord and Twilio.
+- [ ] T018 Implement the other chat, SMS, email and companion provider modes
+  in the [coverage matrix](providers.md) using provider SDKs or direct protocols.
+- [ ] T019 Add the receiving controls and endpoint picker. Complete
+  provider setup guides and the live and fixture checks in
+  [quickstart.md](quickstart.md).

@@ -15,7 +15,8 @@ Twitter / X, Viber, Web Push, and WeChat.
 
 LINE Notify is listed as unavailable because LINE ended the service on March
 31, 2025. Use LINE Messaging API instead. WhatsApp is listed as unavailable
-because it cannot deliver messages. Neither can be saved.
+because WhatsApp Business Cloud delivery has not been added yet.
+Only available providers can be saved.
 
 ## Karakuri dashboard
 
@@ -36,6 +37,8 @@ reach a flow has, and everyone who may view the dashboard sees the alert text.
 See [dashboard security](dashboard-security.md).
 
 ## Settings and secrets
+
+Existing services keep their saved credentials and endpoint IDs after an upgrade.
 
 A service is a connection of kind `notification`. The server's encryption key
 encrypts its credentials. The connection read, write, and invoke permissions

@@ -42,3 +42,51 @@ Restart `karakuri-dev.service`, verify active state and localhost:8080.
 - External-provider credentials were not available. Compilation and adapter
   inspection cover the full catalog; local checks do not claim live delivery
   to every cloud or paid provider.
+
+## Planned validation for two-way providers
+
+1. Run `make dev`, `make test TARGET=server` and `make test TARGET=frontend`.
+   Restart `karakuri-dev.service`, verify it is active, and check HTTP.
+2. Use local fixtures for an outbound poller, persistent stream and signed
+   callback. Configure each with one approved conversation and another
+   disallowed recipient or group sender. Check masked settings round trips
+   and ensure a pre-upgrade outbound-only config still sends.
+3. In the browser add Bot message → text processing → Reply to bot message.
+   Switch connections and endpoint eligibility while the canvas is open.
+   Verify the picker refreshes and keeps a stale selection visibly invalid.
+   Capture settled screenshots after each canvas interaction and check the
+   console. Leave visual-only drafts unsaved.
+4. Use MCP to run a draft with sample text into Debug. Confirm no provider
+   listener is started from the draft and a reply node reports missing
+   origin. Deploy the flow and deliver a real fixture message. Rewrite its
+   payload in the processing branch. Verify one run and one response to the
+   original conversation and thread, including email reference headers when
+   that adapter supports them.
+5. Resend the fixture update, alter its signature, substitute another
+   provider account, and try an unauthorized sender. Confirm no extra
+   starts. Repeat after disabling or redeploying the flow, revoking a
+   connection share and replacing endpoint settings. Confirm a parked
+   run cannot redirect a reply after a settings edit. Simulate provider
+   rejection, expired reply context and a restart between intake and reply.
+6. For each adapter, run the same minimal intake and response check against
+   its test account when available. Cover conversation types, required
+   app credentials, provider ack deadlines, reconnect and exact reply
+   routing before enabling its displayed capabilities. Record fixture
+   coverage and actual live evidence separately. Remove disposable
+   development records or report those left in place.
+
+## Direct-send verification on 2026-12-04
+
+- `make dev TARGET=server` and
+  `make test TARGET=server PKGS='./pkg/integrations/notification ./pkg/api ./pkg/nodes/core'`
+  passed. Telegram and Discord fixture checks verify destination, formatting
+  and credentials on the wire. Notification and API checks cover the saved
+  catalog, allowlist, cancellation, masked config and SMTP.
+- After restarting the development service, MCP listed all 37 entries and
+  delivered the exact subject and body once to a disposable HTTP endpoint.
+  An unapproved endpoint was rejected, and the connection read masked the
+  receiver target. The temporary connection was removed and no test flow
+  was created.
+- Provider fixture results cover the direct clients exercised locally.
+  Live third-party delivery and the planned incoming and reply paths are
+  separate checks.

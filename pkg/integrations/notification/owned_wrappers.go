@@ -17,7 +17,6 @@ import (
 
 	lark "github.com/go-lark/lark/v2"
 	"github.com/jordan-wright/email"
-	"github.com/nikoksr/notify"
 )
 
 // larkClient keeps SDK requests on the execution's private HTTP client.
@@ -37,7 +36,7 @@ func (silentLarkLog) Log(context.Context, lark.LogLevel, string) {}
 func (silentLarkLog) SetOutput(io.Writer)                        {}
 
 // newLarkNotifier owns a lazy-token client instead of an inaccessible heartbeat.
-func newLarkNotifier(ctx context.Context, client *http.Client, c map[string]string, target string, webhook bool) (notify.Notifier, func(), error) {
+func newLarkNotifier(ctx context.Context, client *http.Client, c map[string]string, target string, webhook bool) (sendFn, error) {
 	options := []lark.BotOption{lark.WithHTTPClient(larkClient{client}), lark.WithLogger(silentLarkLog{}), lark.WithDomain(lark.DomainLark)}
 	var bot *lark.Bot
 	var receiver struct {
@@ -49,7 +48,7 @@ func newLarkNotifier(ctx context.Context, client *http.Client, c map[string]stri
 	} else {
 		bot = lark.NewChatBot(c["app_id"], c["app_secret"], options...)
 		if err := json.Unmarshal([]byte(target), &receiver); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	return sendFn(func(ctx context.Context, subject, message string) error {
@@ -85,11 +84,11 @@ func newLarkNotifier(ctx context.Context, client *http.Client, c map[string]stri
 			return fmt.Errorf("lark refused the message")
 		}
 		return nil
-	}), func() {}, nil
+	}), nil
 }
 
 // newSMTPNotifier closes its socket on cancellation, including during SMTP I/O.
-func newSMTPNotifier(ctx context.Context, c map[string]string, target string) (notify.Notifier, func(), error) {
+func newSMTPNotifier(ctx context.Context, c map[string]string, target string) (sendFn, error) {
 	return sendFn(func(ctx context.Context, subject, message string) error {
 		host, _, err := net.SplitHostPort(c["smtp_host"])
 		if err != nil {
@@ -167,23 +166,23 @@ func newSMTPNotifier(ctx context.Context, c map[string]string, target string) (n
 			return err
 		}
 		return client.Quit()
-	}), func() {}, nil
+	}), nil
 }
 
 // newSyslogNotifier uses an owned deadline-bound socket on every platform.
-func newSyslogNotifier(ctx context.Context, c map[string]string, target string) (notify.Notifier, func(), error) {
+func newSyslogNotifier(ctx context.Context, c map[string]string, target string) (sendFn, error) {
 	var receiver struct {
 		Network string `json:"network"`
 		Address string `json:"address"`
 	}
 	if err := json.Unmarshal([]byte(target), &receiver); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	priority := 13
 	if c["priority"] != "" {
 		n, err := strconv.Atoi(c["priority"])
 		if err != nil || n < 0 || n > 191 {
-			return nil, nil, fmt.Errorf("invalid syslog priority")
+			return nil, fmt.Errorf("invalid syslog priority")
 		}
 		priority = n
 	}
@@ -219,5 +218,5 @@ func newSyslogNotifier(ctx context.Context, c map[string]string, target string) 
 		text := fmt.Sprintf("<%d>%s %s %s[%d]: %s\n", priority, time.Now().Format(time.Stamp), host, tag, os.Getpid(), message)
 		_, err = io.WriteString(conn, text)
 		return err
-	}), func() {}, nil
+	}), nil
 }

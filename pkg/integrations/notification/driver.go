@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/grmrgecko/karakuri/pkg/integrations"
-	"github.com/nikoksr/notify"
 )
 
 // activeSends reserves capacity until SDK work ends, including after caller timeout.
@@ -82,18 +81,6 @@ func (d *Driver) Endpoints() []Endpoint {
 // dashboard imports.
 var DashboardAlert func(dashboard, title, message string, settings map[string]string) error
 
-// guardedNotifier contains SDK panics within notify's own send goroutine.
-type guardedNotifier struct{ notify.Notifier }
-
-func (n guardedNotifier) Send(ctx context.Context, subject, message string) (err error) {
-	defer func() {
-		if recover() != nil {
-			err = fmt.Errorf("provider operation stopped")
-		}
-	}()
-	return n.Notifier.Send(ctx, subject, message)
-}
-
 // Send resolves an exact allowed ID before sender construction or network I/O.
 func (d *Driver) Send(ctx context.Context, endpoint, subject, message string) error {
 	if strings.ContainsAny(subject, "\r\n\x00") {
@@ -151,19 +138,16 @@ func (d *Driver) Send(ctx context.Context, endpoint, subject, message string) er
 			}
 			result <- err
 		}()
-		sender, closeSender, e := newNotifier(ctx, d.cfg.Service, d.cfg.Credentials, target)
+		send, e := newProviderSend(ctx, privateClient(ctx), d.cfg.Service, d.cfg.Credentials, target)
 		if e != nil {
 			err = fmt.Errorf("notification provider setup failed; check service credentials and endpoint settings")
 			return
-		}
-		if closeSender != nil {
-			defer closeSender()
 		}
 		if ctx.Err() != nil {
 			err = ctx.Err()
 			return
 		}
-		if e = notify.NewWithServices(guardedNotifier{sender}).Send(ctx, subject, message); e != nil {
+		if e = send(ctx, subject, message); e != nil {
 			if ctx.Err() != nil {
 				err = ctx.Err()
 			} else {
