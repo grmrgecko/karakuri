@@ -14,6 +14,7 @@ import (
 	"github.com/grmrgecko/karakuri/pkg/api"
 	"github.com/grmrgecko/karakuri/pkg/engine"
 	"github.com/grmrgecko/karakuri/pkg/events"
+	"github.com/grmrgecko/karakuri/pkg/integrations/notification"
 	"github.com/grmrgecko/karakuri/pkg/mcpserver"
 	"github.com/grmrgecko/karakuri/pkg/middleware"
 	"github.com/grmrgecko/karakuri/pkg/mq"
@@ -71,6 +72,7 @@ func newRouter(log *zap.Logger) nethttp.Handler {
 	// token is the credential. Armed webhook nodes register tokens on the
 	// engine's webhook registry.
 	mountWebhooks(r, engine.Webhooks())
+	r.Post(notification.CallbackPath+"{connectionID}", notificationIngress)
 
 	// Dashboard widget uploads, served by upload ID to whoever may view the
 	// placement. Media elements send the media cookie, not a header.

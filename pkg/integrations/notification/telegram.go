@@ -2,7 +2,6 @@ package notification
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +14,6 @@ import (
 	"github.com/go-telegram/bot"
 	tg "github.com/go-telegram/bot/models"
 	"github.com/grmrgecko/karakuri/pkg/integrations"
-	"github.com/grmrgecko/karakuri/pkg/models"
 )
 
 // telegramConsumers prevents local connections from taking each other's updates.
@@ -176,23 +174,6 @@ func (d *Driver) dispatchTelegram(ctx context.Context, botID int64, update tg.Up
 		return nil
 	}
 	sentAt := time.Unix(int64(m.Date), 0).UTC()
-	d.mu.Lock()
-	var subs []*subscription
-	for sub := range d.subscribers {
-		if sub.endpoint == endpoint && sentAt.After(sub.armedAt) {
-			subs = append(subs, sub)
-		}
-	}
-	d.mu.Unlock()
-	if len(subs) == 0 {
-		return nil
-	}
-	now := time.Now()
-	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("telegram:%d:%d", botID, update.ID))))
-	claimed, err := models.ClaimNotificationReceipt(ctx, d.ID(), digest, now, now.Add(24*time.Hour))
-	if err != nil || !claimed {
-		return err
-	}
 	kind := "group"
 	if m.Chat.Type == tg.ChatTypePrivate {
 		kind = "direct"
@@ -206,12 +187,7 @@ func (d *Driver) dispatchTelegram(ctx context.Context, botID int64, update tg.Up
 	}
 	msg := BotMessage{Text: m.Text, Provider: "telegram", ConnectionID: d.ID().String(), EndpointID: endpoint,
 		MessageID: strconv.Itoa(m.ID), SentAt: sentAt, ConversationType: kind}
-	for _, sub := range subs {
-		if ctx.Err() == nil && sub.ctx.Err() == nil {
-			sub.deliver(msg, origin)
-		}
-	}
-	return nil
+	return d.dispatchBotMessage(ctx, msg, origin, fmt.Sprintf("%d:%d", botID, update.ID))
 }
 
 // telegramUpdates reads a bounded provider response and returns safe status information.

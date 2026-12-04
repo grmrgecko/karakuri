@@ -2,6 +2,7 @@ package notification
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/go-telegram/bot"
 	tg "github.com/go-telegram/bot/models"
+	"github.com/grmrgecko/karakuri/pkg/models"
 )
 
 // BotMessage contains the input exposed to a flow.
@@ -29,6 +31,7 @@ type Origin struct {
 	messageID   int
 	threadID    int
 	directTopic int
+	reply       sendFn
 }
 
 // ConnectionID identifies the connection whose access must be checked before replying.
@@ -41,6 +44,9 @@ func (o *Origin) Reply(ctx context.Context, d *Driver, subject, message string) 
 	}
 	if err := validateMessage(subject, message); err != nil {
 		return err
+	}
+	if o.reply != nil {
+		return d.send(ctx, o.reply, subject, message)
 	}
 	return d.send(ctx, func(ctx context.Context, subject, message string) error {
 		return o.sendTelegram(ctx, privateClient(ctx), oneBody(subject, message))
@@ -130,4 +136,31 @@ func (d *Driver) telegramEndpoint(m *tg.Message) string {
 		}
 	}
 	return ""
+}
+
+// dispatchBotMessage claims one eligible delivery before starting matching flows.
+func (d *Driver) dispatchBotMessage(ctx context.Context, msg BotMessage, origin *Origin, deliveryKey string) error {
+	d.mu.Lock()
+	var subs []*subscription
+	for sub := range d.subscribers {
+		if sub.endpoint == msg.EndpointID && msg.SentAt.After(sub.armedAt) && sub.ctx.Err() == nil {
+			subs = append(subs, sub)
+		}
+	}
+	d.mu.Unlock()
+	if len(subs) == 0 || ctx.Err() != nil {
+		return nil
+	}
+	now := time.Now()
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(d.cfg.Service+":"+deliveryKey)))
+	claimed, err := models.ClaimNotificationReceipt(ctx, d.ID(), digest, now, now.Add(24*time.Hour))
+	if err != nil || !claimed {
+		return err
+	}
+	for _, sub := range subs {
+		if ctx.Err() == nil && sub.ctx.Err() == nil {
+			sub.deliver(msg, origin)
+		}
+	}
+	return nil
 }

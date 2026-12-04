@@ -27,8 +27,11 @@ on failure the engine routes a sanitized nonretryable error.
 
 Settings add an optional `receive` object to connection config for
 provider-specific receiver settings when required, and an opt-in
-`endpoints[].receive` flag. Telegram uses the existing token and encrypts
-`endpoints[].allowed_senders` alongside each chat target. The catalog reports
+`endpoints[].receive` flag. Telegram and Discord encrypt `endpoints[].allowed_senders` alongside their
+chat targets. Discord accepts optional credential `receive_message_content`
+for the privileged Gateway intent. Twilio uses `from_phone_number` for the
+receiving number, an endpoint number for the approved sender, and credential
+`receive_url` for the complete public HTTPS callback URL. The catalog reports
 inbound transports, conversation types, reply support, prerequisites and
 unavailable reasons. Endpoint discovery can expose receiving eligibility
 with the same permissions as existing endpoint discovery. Existing send
@@ -68,3 +71,17 @@ destination and thread data. It passes the input to `out` on successful
 acceptance and routes sanitized nonretryable failures to `error`. Lack of
 live origin is a failure, including tests with copied provider payloads.
 Ordinary Send notification remains the action for explicit allowed destinations.
+
+### Discord and Twilio provider behavior
+
+Discord uses the bot identity and the Gateway's message event timestamp.
+An endpoint binds a channel or thread ID and an explicit user allowlist.
+Reply uses Discord's exact channel and message reference, fails if the
+reference is missing, and suppresses mentions.
+
+Twilio accepts signed form POSTs at `/api/notification_ingress/{id}`. The
+signature uses the configured public URL and account auth token. Callback
+routing fields must match the configured account and receiving number.
+Approved SMS deliveries use the provider message record's creation time
+to exclude messages sent before arming. A handled callback returns empty
+TwiML and the action replies asynchronously from the receiving number.

@@ -91,7 +91,7 @@ claim delivery to every external service.
 
 ## Two-way notification architecture
 
-Telegram uses the first implementation of these contracts. Other provider
+Telegram, Discord and Twilio SMS implement these contracts. Other provider
 transports and companion setups remain in the rollout.
 
 ### Implement each provider in Karakuri

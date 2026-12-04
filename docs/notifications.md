@@ -148,3 +148,42 @@ pending reply. Use Send notification for an explicit send to a saved endpoint.
 Receiving is best effort, and messages sent before the trigger was armed
 are skipped. Accepted text is visible to users with access to the flow's
 run history.
+
+## Discord bot messages
+
+Configure a Discord notification service with a bot token. Add a channel,
+thread, or direct-message channel ID as an endpoint, enable **Receive bot
+messages**, and list the numeric Discord user IDs allowed to trigger the
+flow. Each receiving endpoint needs at least one approved user. To receive
+ordinary server messages, enable **Message Content** in the Discord
+developer portal and set **Receive ordinary server messages** to `true` in
+Karakuri. If the app requires Discord approval for the intent, obtain it
+before enabling the setting. With the setting off, the bot can still receive
+messages Discord exposes without the intent, such as direct messages and
+messages that mention it.
+
+The bot needs permission to read and send in each configured channel or
+thread. Configure a thread's own ID to listen inside it. Reply to bot
+message sends a reply to the source message in the same channel or thread.
+Discord OAuth2 notification connections can still send. Receiving uses a
+bot token.
+
+## Twilio SMS bot messages
+
+Use a Twilio number that can receive and send SMS. Save a Twilio SMS service
+with its Account SID, Auth Token and **From phone number**. Enter phone
+numbers in international E.164 format, such as `+15551234567`. Add an
+endpoint for each sender you want to approve.
+
+Edit the service after saving it. Copy its callback path from Settings and
+append it to the public HTTPS origin that reaches your Karakuri server.
+Enter the complete URL under **Public receive URL**, enable **Receive bot
+messages** on the approved endpoints, and save. Configure the same URL as
+the Twilio number's incoming-message webhook, using HTTP POST and the
+account-token signature. The URL must match exactly and have no query
+string. Settings shows **Waiting for webhook** until the first authenticated
+request is handled.
+
+Use Bot message with the endpoint for the approved sender. The flow gets
+the SMS text in `payload.text`. Reply to bot message sends back to that
+sender from the number that received the SMS. This mode handles text SMS.

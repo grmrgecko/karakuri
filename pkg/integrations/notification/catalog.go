@@ -10,6 +10,8 @@ type Service struct {
 	ConfigSpec      []flow.FieldSpec `json:"config_spec"`
 	TargetFormat    string           `json:"target_format"`
 	TargetExample   string           `json:"target_example"`
+	ReceiveSetup    string           `json:"receive_setup,omitempty"`
+	ReceiveSenders  string           `json:"receive_senders,omitempty"`
 	SupportsReceive bool             `json:"supports_receive,omitempty"`
 	Unavailable     string           `json:"unavailable,omitempty"`
 }
@@ -40,9 +42,10 @@ var services = []Service{
 	{ID: "dingding", Label: "DingTalk", TargetFormat: "robot access token", TargetExample: "robot-token", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "secret", Label: "Secret", Type: flow.FieldString, Required: false, Control: "password"},
 	}},
-	{ID: "discord", Label: "Discord", TargetFormat: "channel ID", TargetExample: "123456789012345678", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "discord", SupportsReceive: true, ReceiveSenders: "Comma-separated Discord user IDs. Required for every receiving endpoint.", Label: "Discord", TargetFormat: "channel ID", TargetExample: "123456789012345678", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "token", Label: "Token", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "auth_type", Label: "Auth type", Type: flow.FieldString, Required: false, Control: ""},
+		{ID: "receive_message_content", Label: "Receive ordinary server messages", Type: flow.FieldString, Control: "", Help: "Set true only if Message Content is enabled for the Discord bot. Otherwise receiving is limited to DMs and messages Discord exposes without it."},
 	}},
 	{ID: "fcm", Label: "Firebase Cloud Messaging", TargetFormat: "device registration token", TargetExample: "fcm-registration-token", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "credentials_json", Label: "Credentials JSON", Type: flow.FieldText, Required: true, Control: "password"},
@@ -149,17 +152,18 @@ var services = []Service{
 		{ID: "priority", Label: "Priority", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "tag", Label: "Tag", Type: flow.FieldString, Required: false, Control: ""},
 	}},
-	{ID: "telegram", SupportsReceive: true, Label: "Telegram", TargetFormat: "signed integer chat ID", TargetExample: "-1001234567890", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "telegram", SupportsReceive: true, ReceiveSenders: "Comma-separated Telegram user IDs. Required for groups. Leave blank to accept the owner of a private chat.", Label: "Telegram", TargetFormat: "signed integer chat ID", TargetExample: "-1001234567890", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "api_token", Label: "Api token", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
 	{ID: "textmagic", Label: "TextMagic", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "user_name", Label: "User name", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "api_key", Label: "API key", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
-	{ID: "twilio", Label: "Twilio SMS", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "twilio", SupportsReceive: true, ReceiveSetup: "Enter a public HTTPS callback URL for this connection. The endpoint phone number is the approved sender.", Label: "Twilio SMS", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "account_sid", Label: "Account SID", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "auth_token", Label: "Auth token", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "from_phone_number", Label: "From phone number", Type: flow.FieldString, Required: true, Control: ""},
+		{ID: "receive_url", Label: "Public receive URL", Type: flow.FieldString, Control: "", Help: "Use your externally reachable HTTPS origin followed by /api/notification_ingress/<connection ID>. Save the service first to obtain its ID."},
 	}},
 	{ID: "twitter", Label: "Twitter / X", TargetFormat: "numeric user ID", TargetExample: "12345678", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "consumer_key", Label: "Consumer key", Type: flow.FieldString, Required: true, Control: "password"},

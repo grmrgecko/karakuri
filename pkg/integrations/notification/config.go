@@ -110,7 +110,7 @@ func (c Config) Validate() error {
 		return fmt.Errorf("notification settings require 1–100 allowed endpoints")
 	}
 	seen := map[string]bool{}
-	receivers := map[int64]bool{}
+	receivers := map[string]bool{}
 	for _, e := range c.Endpoints {
 		if !endpointID.MatchString(e.ID) || seen[e.ID] {
 			return fmt.Errorf("notification endpoint IDs must be unique and use 1–64 letters, digits, underscores or hyphens")
@@ -132,25 +132,76 @@ func (c Config) Validate() error {
 			if !s.SupportsReceive {
 				return fmt.Errorf("this notification service does not support receiving")
 			}
-			chat, _ := strconv.ParseInt(e.Target, 10, 64)
-			if receivers[chat] {
-				return fmt.Errorf("receiving endpoints must use distinct chats")
+			target, err := receivingTarget(c, e)
+			if err != nil {
+				return fmt.Errorf("notification endpoint %q: %w", e.ID, err)
 			}
-			receivers[chat] = true
-			if len(e.AllowedSenders) > 100 || (chat < 0 && len(e.AllowedSenders) == 0) {
-				return fmt.Errorf("endpoint %q requires 1–100 approved senders for a group", e.ID)
+			if receivers[target] {
+				return fmt.Errorf("receiving endpoints must use distinct targets")
 			}
-			senders := make(map[int64]bool)
-			for _, raw := range e.AllowedSenders {
-				id, err := strconv.ParseInt(raw, 10, 64)
-				if err != nil || id <= 0 || senders[id] {
-					return fmt.Errorf("endpoint %q requires distinct positive Telegram sender IDs", e.ID)
-				}
-				senders[id] = true
-			}
+			receivers[target] = true
 		}
 	}
 	return validateCredentials(c)
+}
+
+var e164 = regexp.MustCompile(`^\+[1-9][0-9]{1,14}$`)
+
+// receivingTarget validates the provider-specific allowlist and canonical key.
+func receivingTarget(c Config, e Endpoint) (string, error) {
+	target := e.Target
+	var needsSenders bool
+	switch c.Service {
+	case "telegram":
+		chat, _ := strconv.ParseInt(target, 10, 64)
+		target = strconv.FormatInt(chat, 10)
+		needsSenders = chat < 0
+	case "discord":
+		if c.Credentials["auth_type"] == "oauth2" {
+			return "", fmt.Errorf("receiving requires a Discord bot token")
+		}
+		if !discordID(target) {
+			return "", fmt.Errorf("receiving requires a numeric Discord channel or thread ID")
+		}
+		needsSenders = true
+	case "twilio":
+		if !e164.MatchString(target) || !e164.MatchString(c.Credentials["from_phone_number"]) ||
+			target == c.Credentials["from_phone_number"] || !twilioAccountID.MatchString(c.Credentials["account_sid"]) {
+			return "", fmt.Errorf("receiving requires distinct E.164 numbers and a Twilio Account SID")
+		}
+		if !twilioCallbackValid(c.Credentials["receive_url"]) {
+			return "", fmt.Errorf("receiving requires a public HTTPS callback URL")
+		}
+		if len(e.AllowedSenders) != 0 {
+			return "", fmt.Errorf("the endpoint phone number is the approved SMS sender")
+		}
+	default:
+		return "", fmt.Errorf("this notification service does not support receiving")
+	}
+	if len(e.AllowedSenders) > 100 || (needsSenders && len(e.AllowedSenders) == 0) {
+		return "", fmt.Errorf("receiving requires 1–100 approved sender IDs for this endpoint")
+	}
+	senders := make(map[string]bool)
+	for _, raw := range e.AllowedSenders {
+		id := raw
+		valid := discordID(raw)
+		if c.Service == "telegram" {
+			number, err := strconv.ParseInt(raw, 10, 64)
+			valid = err == nil && number > 0
+			id = strconv.FormatInt(number, 10)
+		}
+		if !valid || senders[id] {
+			return "", fmt.Errorf("approved sender IDs must be distinct positive provider IDs")
+		}
+		senders[id] = true
+	}
+	return target, nil
+}
+
+// discordID checks the canonical decimal encoding used by the Discord API.
+func discordID(raw string) bool {
+	id, err := strconv.ParseUint(raw, 10, 64)
+	return err == nil && id != 0 && strconv.FormatUint(id, 10) == raw
 }
 
 // validateTarget rejects malformed recipients without echoing private targets.

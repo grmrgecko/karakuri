@@ -59,8 +59,17 @@ func (d *Driver) Start(ctx context.Context) error {
 	if d.publish != nil {
 		d.publish(status)
 	}
-	if state == integrations.StateConnecting && d.cfg.Service == "telegram" {
-		go d.receiveTelegram(receiverCtx)
+	if state == integrations.StateConnecting {
+		switch d.cfg.Service {
+		case "telegram":
+			go d.receiveTelegram(receiverCtx)
+		case "discord":
+			go d.receiveDiscord(receiverCtx)
+		case "twilio":
+			if !strings.HasSuffix(d.cfg.Credentials["receive_url"], CallbackPath+d.ID().String()) {
+				d.receiveStatus(receiverCtx, integrations.StateError, "Twilio callback URL must end with this connection's callback path")
+			}
+		}
 	}
 	return nil
 }

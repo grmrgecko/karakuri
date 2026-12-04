@@ -15,6 +15,8 @@
     target_example: string;
     unavailable?: string;
     supports_receive?: boolean;
+    receive_setup?: string;
+    receive_senders?: string;
   }
   interface Endpoint { id: string; label: string; target: string; receive?: boolean; allowed_senders?: string[] }
 
@@ -132,7 +134,7 @@
           <p class="text-sm opacity-70">{serviceLabel(connection.config.service)} · {connection.enabled ? 'Enabled' : 'Disabled'}</p>
           <p class="text-sm mt-2">{((connection.config.endpoints ?? []) as Endpoint[]).map((e) => e.label).join(', ')}</p>
           {#if connection.enabled && ((connection.config.endpoints ?? []) as Endpoint[]).some((e) => e.receive)}
-            <p class="text-sm mt-1">Receiving: {connection.status.state === 'connected' ? 'Listening' : connection.status.state === 'connecting' ? 'Starting' : 'Unavailable'}</p>
+            <p class="text-sm mt-1">Receiving: {connection.status.state === 'connected' ? 'Listening' : connection.status.state === 'connecting' ? (connection.config.service === 'twilio' ? 'Waiting for webhook' : 'Starting') : 'Unavailable'}</p>
           {/if}
           {#if connection.status.error}<p class="text-sm text-red-400 mt-2">{connection.status.error}</p>{/if}
         </div>
@@ -194,17 +196,23 @@
             {/if}
             {#if selected.supports_receive}
               <label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={endpoint.receive} /> Receive bot messages</label>
-              {#if endpoint.receive}
+              {#if endpoint.receive && selected.receive_senders}
                 <label class="text-xs" for={`notify-endpoint-senders-${index}`}>Allowed sender IDs</label>
                 <input id={`notify-endpoint-senders-${index}`} type="password" class="input w-full"
                   value={endpoint.allowed_senders?.join(', ') ?? ''}
                   oninput={(event) => { endpoint.allowed_senders = event.currentTarget.value.split(',').map((id) => id.trim()).filter(Boolean); }} />
-                <p class="text-xs opacity-60">Comma-separated Telegram user IDs. Required for groups. Leave blank to accept the owner of a private chat.</p>
+                <p class="text-xs opacity-60">{selected.receive_senders}</p>
+              {/if}
+              {#if endpoint.receive && selected.receive_setup}
+                <p class="text-xs opacity-60">{selected.receive_setup}</p>
               {/if}
             {/if}
             <button type="button" class="btn btn-secondary btn-sm self-end" onclick={() => { endpoints = endpoints.filter((_, i) => i !== index); }}>Remove endpoint</button>
           </fieldset>
         {/each}
+      {/if}
+      {#if editing && service === 'twilio'}
+        <p class="text-xs opacity-60">Callback path <code>/api/notification_ingress/{editing.id}</code></p>
       {/if}
       <label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={enabled} /> Enabled</label>
       <div class="flex justify-end gap-2">

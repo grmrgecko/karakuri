@@ -52,7 +52,7 @@ requires independent implementation agents or a new branch.
 - [x] T016 Add the Bot message trigger, server-only reply origin, receipt
   deduplication and Reply to bot message with deployment and access checks.
 - [x] T017 Implement Telegram polling, sender approval and Telegram replies.
-- [ ] T020 Implement Discord persistent-session receiving and Twilio
+- [x] T020 Implement Discord persistent-session receiving and Twilio
   authenticated callbacks with exact-origin replies.
 - [ ] T018 Implement the other chat, SMS, email and companion provider modes
   in the [coverage matrix](providers.md) using provider SDKs or direct protocols.

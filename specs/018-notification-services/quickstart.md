@@ -113,3 +113,23 @@ Restart `karakuri-dev.service`, verify active state and localhost:8080.
 - One later server run failed the queued-wait redeploy assertion
   `TestRedeployResumesQueuedWaitsOnNewVersion`. The same server package set
   passed on rerun.
+
+## Discord and Twilio verification on 2026-12-04
+
+- The Discord fixture established a Gateway WebSocket, delivered an approved
+  message once across a replay, and skipped an unapproved sender. The reply
+  fixture checked the original channel and message reference and suppressed
+  mentions.
+- The Twilio fixture refused an invalid signature, verified a signed message
+  through the message resource, deduplicated its delivery, and sent from the
+  receiving SMS number to the original sender.
+- The running development server exposed Telegram, Discord and Twilio as
+  receive-capable through MCP. Its real Twilio callback route refused an
+  invalid signature and acknowledged a signed request from an unapproved
+  sender. The temporary connection was removed.
+- Chromium showed Discord's sender and Message Content controls and Twilio's
+  public callback instructions. Screenshots captured both states. There were
+  no console errors and no visual-test settings were saved.
+- The server build and targeted HTTP and notification tests passed. The
+  frontend type check and all 246 frontend tests passed. Provider testing
+  used local fixtures. Live Discord and Twilio delivery is unverified.
