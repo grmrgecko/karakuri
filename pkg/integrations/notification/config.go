@@ -164,6 +164,17 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 			return "", fmt.Errorf("receiving requires a numeric Discord channel or thread ID")
 		}
 		needsSenders = true
+	case "slack":
+		if !slackChannelID.MatchString(target) || !slackAppID.MatchString(c.Credentials["app_id"]) ||
+			!strings.HasPrefix(c.Credentials["api_token"], "xoxb-") || !strings.HasPrefix(c.Credentials["app_token"], "xapp-") {
+			return "", fmt.Errorf("receiving requires a Slack channel ID, app ID, bot token and Socket Mode app token")
+		}
+		needsSenders = true
+	case "matrix":
+		if !matrixRoomID(target) || !matrixUserID(c.Credentials["user_id"]) {
+			return "", fmt.Errorf("receiving requires a Matrix room ID and bot user ID")
+		}
+		needsSenders = true
 	case "twilio":
 		if !e164.MatchString(target) || !e164.MatchString(c.Credentials["from_phone_number"]) ||
 			target == c.Credentials["from_phone_number"] || !twilioAccountID.MatchString(c.Credentials["account_sid"]) {
@@ -184,14 +195,21 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 	senders := make(map[string]bool)
 	for _, raw := range e.AllowedSenders {
 		id := raw
-		valid := discordID(raw)
-		if c.Service == "telegram" {
+		var valid bool
+		switch c.Service {
+		case "discord":
+			valid = discordID(raw)
+		case "telegram":
 			number, err := strconv.ParseInt(raw, 10, 64)
 			valid = err == nil && number > 0
 			id = strconv.FormatInt(number, 10)
+		case "slack":
+			valid = slackUserID.MatchString(raw)
+		case "matrix":
+			valid = matrixUserID(raw)
 		}
 		if !valid || senders[id] {
-			return "", fmt.Errorf("approved sender IDs must be distinct positive provider IDs")
+			return "", fmt.Errorf("approved sender IDs must be distinct, valid provider IDs")
 		}
 		senders[id] = true
 	}

@@ -91,7 +91,7 @@ var services = []Service{
 		{ID: "inbox_id", Label: "Inbox ID", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "body_format", Label: "Body format", Type: flow.FieldString, Required: false, Control: ""},
 	}},
-	{ID: "matrix", Label: "Matrix", TargetFormat: "room ID", TargetExample: "!room:example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "matrix", SupportsReceive: true, ReceiveSenders: "Comma-separated Matrix user IDs, such as @person:example.com.", ReceiveSetup: "Join the room with a dedicated bot account. Bot receiving supports unencrypted rooms.", Label: "Matrix", TargetFormat: "room ID", TargetExample: "!room:example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "user_id", Label: "User ID", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "homeserver", Label: "Homeserver", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "access_token", Label: "Access token", Type: flow.FieldString, Required: true, Control: "password"},
@@ -145,8 +145,10 @@ var services = []Service{
 		{ID: "sender_name", Label: "Sender name", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "body_format", Label: "Body format", Type: flow.FieldString, Required: false, Control: ""},
 	}},
-	{ID: "slack", Label: "Slack", TargetFormat: "channel ID", TargetExample: "C12345", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "slack", SupportsReceive: true, ReceiveSenders: "Comma-separated Slack member IDs for this conversation.", ReceiveSetup: "Enable Socket Mode and bot message events for the Slack app.", Label: "Slack", TargetFormat: "channel ID", TargetExample: "C12345", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "api_token", Label: "Api token", Type: flow.FieldString, Required: true, Control: "password"},
+		{ID: "app_id", Label: "Slack app ID", Type: flow.FieldString, Help: "Required for receiving."},
+		{ID: "app_token", Label: "Socket Mode app token", Type: flow.FieldString, Control: "password", Help: "Required for receiving. Use an xapp token with connections:write."},
 	}},
 	{ID: "syslog", Label: "Syslog", TargetFormat: "JSON dial endpoint", TargetExample: "{\"network\":\"udp\",\"address\":\"localhost:514\"}", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "priority", Label: "Priority", Type: flow.FieldString, Required: false, Control: ""},

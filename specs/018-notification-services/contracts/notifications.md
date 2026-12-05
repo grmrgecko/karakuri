@@ -85,3 +85,20 @@ routing fields must match the configured account and receiving number.
 Approved SMS deliveries use the provider message record's creation time
 to exclude messages sent before arming. A handled callback returns empty
 TwiML and the action replies asynchronously from the receiving number.
+
+### Slack and Matrix provider behavior
+
+Slack receiving uses the bot token, configured `app_id`, and masked
+`app_token`. Socket Mode hello and delivery data must match the app. The
+callback authorization must match the workspace and bot user from the bot
+token. Only approved channel and sender IDs are admitted. A message and
+app mention with the same workspace, channel and message timestamp share
+one receipt. The reply keeps Slack's existing thread timestamp or starts
+a thread at the source message.
+
+Matrix receiving uses the existing homeserver, user ID and access token,
+with explicit room and sender approval. The token's account must match
+the configured user ID. The first filtered sync establishes a cursor.
+Incremental sync skips self-messages, edits and encrypted rooms. The reply
+checks current room encryption and uses the originating room and event ID,
+with the thread root when present.

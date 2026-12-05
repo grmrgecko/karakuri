@@ -133,3 +133,22 @@ Restart `karakuri-dev.service`, verify active state and localhost:8080.
 - The server build and targeted HTTP and notification tests passed. The
   frontend type check and all 246 frontend tests passed. Provider testing
   used local fixtures. Live Discord and Twilio delivery is unverified.
+
+## Slack and Matrix verification
+
+- The Slack WebSocket fixture refused an event for another app, acknowledged
+  each delivered envelope and admitted one start attempt for duplicate
+  message and mention events. The reply fixture checked the channel and
+  thread timestamp.
+- The Matrix sync fixture skipped the first snapshot, an encrypted room,
+  an unapproved sender and a duplicate delivery. Its reply fixture checked
+  the original event and thread root and refused a room that was encrypted
+  before the reply.
+- The development server built and the notification, core node and HTTP
+  test packages passed. MCP verified masked settings edits, receiving
+  endpoint discovery and sample trigger execution for both providers.
+  Chromium verified provider-specific setup fields and captured both
+  settings states. The console had no errors. The two temporary
+  connections were removed and no test flows were saved.
+- Provider verification used local fixtures. Live Slack and Matrix
+  account delivery remains unverified.

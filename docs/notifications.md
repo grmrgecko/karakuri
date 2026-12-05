@@ -187,3 +187,35 @@ request is handled.
 Use Bot message with the endpoint for the approved sender. The flow gets
 the SMS text in `payload.text`. Reply to bot message sends back to that
 sender from the number that received the SMS. This mode handles text SMS.
+
+## Slack bot messages
+
+Install a Slack app as a bot in one workspace. Enable **Socket Mode** and
+create an app-level token with `connections:write`. In Settings enter the
+bot token, Slack app ID, and Socket Mode app token. Use a dedicated app for
+each receiving connection.
+
+Subscribe the app to the bot events it should receive, such as
+`app_mention`, `message.im`, `message.channels`, `message.groups` or
+`message.mpim`. Grant the matching read scopes and `chat:write` for replies.
+Add the bot to the channels where it should receive and reply. Add each
+conversation ID as an endpoint, enable **Receive bot messages**, and enter
+the Slack member IDs allowed to start flows. The app receives events over an
+outbound connection, so it does not need a public callback URL.
+
+Reply to bot message posts in the same thread, or starts a thread under an
+incoming top-level message. When Slack reports the same message as both a
+message and an app mention, the trigger handles it once.
+
+## Matrix bot messages
+
+Configure a Matrix notification service with the homeserver URL, a dedicated
+bot user ID, and its access token. Join the bot to each unencrypted room it
+should watch and grant it permission to post. Enter the room ID as the
+endpoint, enable **Receive bot messages**, and list the Matrix user IDs
+allowed to trigger the flow.
+
+Bot message listens for new text from those users. Reply to bot message
+responds in the originating room or thread. Receiving and replying support
+unencrypted rooms. Encrypted rooms are skipped, and a pending reply fails
+if the room becomes encrypted.
