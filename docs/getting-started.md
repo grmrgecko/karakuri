@@ -67,7 +67,7 @@ copies the database before changing it, as
 describes. Set up scheduled backups for that copy to be a full archive.
 
 Each release is also published under its version, such as
-`grmrgecko/karakuri:0.1.3`. Pin a version in `image:` to choose when to upgrade.
+`grmrgecko/karakuri:0.1.4`. Pin a version in `image:` to choose when to upgrade.
 To go back after an upgrade, restore the archive taken before it and run the
 older image; the older image refuses to start on the upgraded database on its own.
 
