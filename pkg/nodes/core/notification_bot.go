@@ -70,6 +70,9 @@ func (BotMessageNode) Start(ctx context.Context, ec engine.ExecContext, _ func(*
 			"endpoint_id": message.EndpointID, "message_id": message.MessageID,
 			"sent_at": message.SentAt.Format(time.RFC3339), "conversation_type": message.ConversationType,
 		}
+		if message.Subject != "" {
+			payload["subject"] = message.Subject
+		}
 		emitter.EmitNotification(&engine.Msg{Payload: payload}, origin)
 	})
 }

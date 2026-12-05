@@ -36,6 +36,11 @@
   const canWrite = $derived(hasPermission('api:connections:write'));
   const connections = $derived($connectionsStore.connections.filter((c) => c.kind === 'notification'));
   const selected = $derived(services.find((s) => s.id === service));
+  const selectedUsesWebhook = $derived(selected?.receive_webhook && !credentials.receive_queue_url);
+
+  function usesWebhook(config: Connection['config']): boolean {
+    return !!services.find((option) => option.id === config.service)?.receive_webhook && !config.receive_queue_url;
+  }
 
   onMount(async () => {
     try {
@@ -135,7 +140,7 @@
           <p class="text-sm opacity-70">{serviceLabel(connection.config.service)} · {connection.enabled ? 'Enabled' : 'Disabled'}</p>
           <p class="text-sm mt-2">{((connection.config.endpoints ?? []) as Endpoint[]).map((e) => e.label).join(', ')}</p>
           {#if connection.enabled && ((connection.config.endpoints ?? []) as Endpoint[]).some((e) => e.receive)}
-            <p class="text-sm mt-1">Receiving: {connection.status.state === 'connected' ? 'Listening' : connection.status.state === 'connecting' ? (services.find((option) => option.id === connection.config.service)?.receive_webhook ? 'Waiting for webhook' : 'Starting') : 'Unavailable'}</p>
+            <p class="text-sm mt-1">Receiving: {connection.status.state === 'connected' ? 'Listening' : connection.status.state === 'connecting' ? (usesWebhook(connection.config) ? 'Waiting for webhook' : 'Starting') : 'Unavailable'}</p>
           {/if}
           {#if connection.status.error}<p class="text-sm text-red-400 mt-2">{connection.status.error}</p>{/if}
         </div>
@@ -212,7 +217,7 @@
           </fieldset>
         {/each}
       {/if}
-      {#if editing && selected?.receive_webhook}
+      {#if editing && selectedUsesWebhook}
         <p class="text-xs opacity-60">Callback path <code>/api/notification_ingress/{editing.id}</code></p>
       {/if}
       <label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={enabled} /> Enabled</label>

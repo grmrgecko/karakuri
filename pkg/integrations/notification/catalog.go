@@ -17,6 +17,11 @@ type Service struct {
 	Unavailable     string           `json:"unavailable,omitempty"`
 }
 
+var emailReceiveSecretField = flow.FieldSpec{
+	ID: "receive_secret", Label: "Receive secret", Type: flow.FieldString, Control: "password",
+	Help: "Use a private secret shared with the relay that verifies incoming mail.",
+}
+
 // services preserves the original 36 notification service IDs, plus
 // Karakuri's own dashboard alerts.
 var services = []Service{
@@ -26,16 +31,23 @@ var services = []Service{
 		{ID: "duration", Label: "Duration (seconds)", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "speak", Label: "Read aloud", Type: flow.FieldString, Required: false, Control: ""},
 	}},
-	{ID: "amazonses", Label: "Amazon SES", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "amazonses", SupportsReceive: true, ReceiveWebhook: true, ReceiveSetup: "Use an SES receipt rule with SNS and a dedicated SQS queue, or a signed mail relay. Use the receiving mailbox as the outbound From address.", Label: "Amazon SES", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "access_key_id", Label: "Access key ID", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "secret_key", Label: "Secret key", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "region", Label: "Region", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "sender_address", Label: "Sender address", Type: flow.FieldString, Required: true, Control: ""},
+		emailReceiveSecretField,
+		{ID: "receive_topic_arn", Label: "Inbound SNS topic ARN", Type: flow.FieldString, Help: "Use the SNS topic that publishes incoming messages to the dedicated queue."},
+		{ID: "receive_queue_url", Label: "Inbound SQS queue URL", Type: flow.FieldString, Help: "Use the dedicated queue subscribed to inbound messages."},
 	}},
-	{ID: "amazonsns", Label: "Amazon SNS", TargetFormat: "topic ARN", TargetExample: "arn:aws:sns:us-east-1:123456789012:alerts", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "amazonsns", Label: "Amazon SNS / AWS SMS", SupportsReceive: true, ReceiveSetup: "Select SMS recipient mode and configure an inbound SNS topic and its dedicated SQS subscription.", TargetFormat: "topic ARN or E.164 SMS destination", TargetExample: "arn:aws:sns:us-east-1:123456789012:alerts", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "access_key_id", Label: "Access key ID", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "secret_key", Label: "Secret key", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "region", Label: "Region", Type: flow.FieldString, Required: true, Control: ""},
+		{ID: "receive_topic_arn", Label: "Inbound SNS topic ARN", Type: flow.FieldString, Help: "Use the SNS topic that publishes incoming messages to the dedicated queue."},
+		{ID: "receive_queue_url", Label: "Inbound SQS queue URL", Type: flow.FieldString, Help: "Use the dedicated queue subscribed to inbound messages."},
+		{ID: "recipient_mode", Label: "Recipient mode", Type: flow.FieldString, Help: "Enter sms for AWS End User Messaging. Leave blank for SNS topic publishing."},
+		{ID: "source", Label: "SMS origination number", Type: flow.FieldString, Help: "Use your AWS messaging number in E.164 format."},
 	}},
 	{ID: "bark", Label: "Bark", TargetFormat: "http(s) server URL", TargetExample: "https://api.day.app/", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "device_key", Label: "Device key", Type: flow.FieldString, Required: true, Control: "password"},
@@ -75,7 +87,7 @@ var services = []Service{
 		{ID: "channel_access_token", Label: "Channel access token", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
 	{ID: "line-notify", Label: "LINE Notify", TargetFormat: "access token", TargetExample: "line-notify-token", Unavailable: "LINE Notify was retired on March 31, 2025. Use the LINE bot service.", ConfigSpec: []flow.FieldSpec{}},
-	{ID: "mail", Label: "SMTP mail", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "mail", SupportsReceive: true, ReceiveWebhook: true, ReceiveSetup: "Use a signed delivery relay that verifies incoming mail. Set the outbound From address to the receiving mailbox.", Label: "SMTP mail", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "sender_address", Label: "Sender address", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "smtp_host", Label: "SMTP host", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "identity", Label: "Identity", Type: flow.FieldString, Required: false, Control: ""},
@@ -83,20 +95,23 @@ var services = []Service{
 		{ID: "password", Label: "Password", Type: flow.FieldString, Required: false, Control: "password"},
 		{ID: "auth_host", Label: "Auth host", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "body_format", Label: "Body format", Type: flow.FieldString, Required: false, Control: ""},
+		emailReceiveSecretField,
 	}},
-	{ID: "mailgun", Label: "Mailgun", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "mailgun", SupportsReceive: true, ReceiveWebhook: true, ReceiveSetup: "Use a signed delivery relay that verifies incoming mail. Set the outbound From address to the receiving mailbox.", Label: "Mailgun", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "domain", Label: "Domain", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "api_key", Label: "API key", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "sender_address", Label: "Sender address", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "region", Label: "Region", Type: flow.FieldString, Required: false, Control: ""},
+		emailReceiveSecretField,
 	}},
-	{ID: "mailtrap", Label: "Mailtrap", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "mailtrap", SupportsReceive: true, ReceiveWebhook: true, ReceiveSetup: "Use a signed delivery relay that verifies incoming mail. Set the outbound From address to the receiving mailbox.", Label: "Mailtrap", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "api_key", Label: "API key", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "sender_address", Label: "Sender address", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "sender_name", Label: "Sender name", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "mode", Label: "Mode", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "inbox_id", Label: "Inbox ID", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "body_format", Label: "Body format", Type: flow.FieldString, Required: false, Control: ""},
+		emailReceiveSecretField,
 	}},
 	{ID: "matrix", SupportsReceive: true, ReceiveSenders: "Comma-separated Matrix user IDs, such as @person:example.com.", ReceiveSetup: "Join the room with a dedicated bot account. Bot receiving supports unencrypted rooms.", Label: "Matrix", TargetFormat: "room ID", TargetExample: "!room:example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "user_id", Label: "User ID", Type: flow.FieldString, Required: true, Control: ""},
@@ -149,11 +164,13 @@ var services = []Service{
 		{ID: "user_id", Label: "User ID", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "token", Label: "Token", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
-	{ID: "sendgrid", Label: "SendGrid", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "sendgrid", SupportsReceive: true, ReceiveWebhook: true, ReceiveSetup: "Use a signed Inbound Parse webhook in raw MIME mode or a signed mail relay. Use the receiving mailbox as the outbound From address.", Label: "SendGrid", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "api_key", Label: "API key", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "sender_address", Label: "Sender address", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "sender_name", Label: "Sender name", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "body_format", Label: "Body format", Type: flow.FieldString, Required: false, Control: ""},
+		emailReceiveSecretField,
+		{ID: "receive_public_key", Label: "Parse signature public key", Type: flow.FieldString, Help: "Use the Base64 public key from the Inbound Parse security policy."},
 	}},
 	{ID: "slack", SupportsReceive: true, ReceiveSenders: "Comma-separated Slack member IDs for this conversation.", ReceiveSetup: "Enable Socket Mode and bot message events for the Slack app.", Label: "Slack", TargetFormat: "channel ID", TargetExample: "C12345", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "api_token", Label: "Api token", Type: flow.FieldString, Required: true, Control: "password"},

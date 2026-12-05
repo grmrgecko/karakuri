@@ -253,3 +253,21 @@ error handling after the direct provider migration.
   direction, account and saved contact. Each reply verifies the
   active provider chat user before sending and checks the recipient
   ID in the response.
+
+- SMTP, SES, Mailgun, transactional Mailtrap and SendGrid accept a
+  trusted relay envelope signed over the full JSON body. The relay
+  attests envelope recipient, authenticated sender, MIME Message-ID
+  and receipt time. Recheck saved endpoint eligibility, exact
+  mailbox, reply-to equality and automatic-message metadata. Native
+  providers send plain-text replies with In-Reply-To, References
+  and Auto-Submitted headers. Existing outbound payloads are preserved.
+- SendGrid also verifies the Inbound Parse ECDSA signature over the
+  original multipart body before reading MIME, then requires an
+  aligned valid DKIM signature, signed recipient and message headers,
+  and matching SMTP envelope. Amazon SES can use a dedicated SQS
+  subscription with trusted receipt verdicts and Base64 MIME.
+- Amazon SNS offers an explicit End User Messaging SMS mode. SMS
+  and SES queue receivers validate the configured regional SNS topic,
+  signature version, certificate origin and receipt age, and
+  acknowledge only after admission decisions. AWS SMS uses the
+  exact receiving number as the origination identity for replies.

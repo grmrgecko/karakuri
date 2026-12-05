@@ -221,3 +221,22 @@ Restart `karakuri-dev.service`, verify active state and localhost:8080.
   challenge at the running server. Chromium checked the three settings
   forms and captured screenshots without console errors. Temporary
   connections were removed. Live account delivery was not exercised.
+
+## Authenticated email intake and AWS SMS verification
+
+- Local fixtures verified signed mail relay intake, mailbox and sender
+  enforcement, unrelated Reply-To rejection, and native thread headers.
+  SendGrid fixtures checked signed multipart delivery and aligned DKIM.
+  SNS fixtures checked topic and certificate scope and signed event
+  handling. SES fixtures covered verdict checks and MIME extraction.
+  AWS SMS fixtures checked exact origination and reply destination.
+- The notification, HTTP, MCP and core node test packages and the
+  frontend test target passed. Chromium checked the settings controls
+  for the five mail services and AWS SMS without console errors.
+- MCP deployed a signed mail relay flow on the running service. The
+  signed message produced one reply to a local SMTP receiver with its
+  original sender, thread headers, rendered subject and body. A
+  duplicate, invalid signature and unrelated Reply-To produced no
+  additional reply. The temporary flow and connection were deleted.
+- The development server build and restart passed. Live cloud-provider
+  delivery was not exercised.

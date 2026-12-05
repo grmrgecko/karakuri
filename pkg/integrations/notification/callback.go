@@ -58,7 +58,7 @@ func (d *Driver) ServeCallback(w http.ResponseWriter, r *http.Request) {
 		d.serveTwilioCallback(w, r, nil)
 	case "plivo":
 		d.servePlivoCallback(driverCtx, w, r, nil)
-	case "line", "whatsapp", "viber", "http", "googlechat", "wechat":
+	case "line", "whatsapp", "viber", "http", "googlechat", "wechat", "mail", "amazonses", "mailgun", "mailtrap", "sendgrid":
 		d.serveChatCallback(driverCtx, w, r)
 	default:
 		http.NotFound(w, r)
@@ -77,10 +77,13 @@ func (d *Driver) hasReceivingEndpoint() bool {
 
 // serveChatCallback bounds signed JSON or XML intake and acknowledges dispatch decisions.
 func (d *Driver) serveChatCallback(driverCtx context.Context, w http.ResponseWriter, r *http.Request) {
-	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	contentType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	valid := contentType == "application/json"
 	if d.cfg.Service == "wechat" {
 		valid = contentType == "text/xml" || contentType == "application/xml"
+	}
+	if d.cfg.Service == "sendgrid" && d.cfg.Credentials["receive_public_key"] != "" {
+		valid = contentType == "multipart/form-data" && params["boundary"] != ""
 	}
 	if err != nil || !valid {
 		http.Error(w, "unsupported content type", http.StatusUnsupportedMediaType)
@@ -117,6 +120,14 @@ func (d *Driver) serveChatCallback(driverCtx context.Context, w http.ResponseWri
 		err = d.receiveGoogleChatCallback(ctx, body, r.Header.Get("Authorization"))
 	case "wechat":
 		err = d.receiveWeChatCallback(ctx, r.URL.Query(), body)
+	case "sendgrid":
+		if d.cfg.Credentials["receive_public_key"] != "" {
+			err = d.receiveSendGrid(ctx, r.Header, params["boundary"], body)
+		} else {
+			err = d.receiveEmailRelay(ctx, body, r.Header.Get("X-Karakuri-Signature"))
+		}
+	case "mail", "amazonses", "mailgun", "mailtrap":
+		err = d.receiveEmailRelay(ctx, body, r.Header.Get("X-Karakuri-Signature"))
 	}
 	switch {
 	case errors.Is(err, errCallbackSignature) && d.cfg.Service == "googlechat":

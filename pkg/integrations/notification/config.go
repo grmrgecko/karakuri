@@ -130,7 +130,11 @@ func (c Config) Validate() error {
 				return fmt.Errorf("DingTalk app endpoints require user:employee-id or group:conversation-id")
 			}
 		}
-		if err := validateTarget(c.Service, s.TargetFormat, e.Target); err != nil {
+		if c.Service == "amazonsns" && c.Credentials["recipient_mode"] == "sms" {
+			if !e164.MatchString(e.Target) {
+				return fmt.Errorf("AWS SMS endpoints require E.164 phone numbers")
+			}
+		} else if err := validateTarget(c.Service, s.TargetFormat, e.Target); err != nil {
 			return fmt.Errorf("notification endpoint %q: %s", e.ID, err)
 		}
 		if len(e.AllowedSenders) != 0 && !e.Receive {
@@ -206,6 +210,21 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 			return "", fmt.Errorf("receiving requires a Rocket.Chat room ID and account user ID")
 		}
 		needsSenders = true
+	case "mail", "amazonses", "mailgun", "mailtrap", "sendgrid":
+		target = canonicalMailbox(target)
+		from := canonicalMailbox(c.Credentials["sender_address"])
+		secret := c.Credentials["receive_secret"]
+		authenticated := len(secret) >= 32 && len(secret) <= 256
+		if c.Service == "sendgrid" && c.Credentials["receive_public_key"] != "" {
+			authenticated = sendGridReceiveKey(c.Credentials["receive_public_key"]) != nil
+		}
+		if c.Service == "amazonses" && (c.Credentials["receive_queue_url"] != "" || c.Credentials["receive_topic_arn"] != "") {
+			authenticated = awsReceiveRoute(c.Credentials)
+		}
+		if target == "" || from == "" || target == from || !authenticated ||
+			len(e.AllowedSenders) != 0 || (c.Service == "mailtrap" && c.Credentials["mode"] != "" && c.Credentials["mode"] != "transactional") {
+			return "", fmt.Errorf("email receiving requires separate approved sender and mailbox addresses, authenticated intake, and a live sending service")
+		}
 	case "googlechat":
 		if !chatServiceID.MatchString(target) || !fullCallbackURLValid(c.Credentials["receive_url"]) {
 			return "", fmt.Errorf("Google Chat receiving requires a bare space ID and public HTTPS callback URL")
@@ -253,6 +272,11 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 			return "", fmt.Errorf("the endpoint is the approved WhatsApp sender")
 		}
 		target = whatsappRecipient(target)
+	case "amazonsns":
+		if c.Credentials["recipient_mode"] != "sms" || !awsReceiveRoute(c.Credentials) ||
+			target == c.Credentials["source"] || len(e.AllowedSenders) != 0 {
+			return "", fmt.Errorf("AWS SMS receiving requires SMS mode and a dedicated SNS topic and queue")
+		}
 	case "plivo":
 		if !e164.MatchString(target) || !e164.MatchString(c.Credentials["source"]) ||
 			target == c.Credentials["source"] || !chatServiceID.MatchString(c.Credentials["auth_id"]) ||
@@ -395,6 +419,10 @@ func validateCredentials(c Config) error {
 	}
 	if mode := c.Credentials["recipient_mode"]; c.Service == "pushbullet" && mode != "" && mode != "device" && mode != "chat" {
 		return fmt.Errorf("Pushbullet recipient mode must be device or chat")
+	}
+	if mode := c.Credentials["recipient_mode"]; c.Service == "amazonsns" && mode != "" &&
+		(mode != "sms" || !e164.MatchString(c.Credentials["source"]) || c.Credentials["region"] == "") {
+		return fmt.Errorf("AWS SMS mode requires an E.164 origination number and region")
 	}
 	if c.Service == "whatsapp" && !metaNumericID.MatchString(c.Credentials["phone_number_id"]) {
 		return fmt.Errorf("WhatsApp requires a numeric business phone number ID")

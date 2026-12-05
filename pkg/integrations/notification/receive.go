@@ -16,6 +16,7 @@ import (
 // BotMessage contains the input exposed to a flow.
 type BotMessage struct {
 	Text             string    `json:"text"`
+	Subject          string    `json:"subject,omitempty"`
 	Provider         string    `json:"provider"`
 	ConnectionID     string    `json:"connection_id"`
 	EndpointID       string    `json:"endpoint_id"`

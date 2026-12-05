@@ -28,6 +28,7 @@ import (
 	twittersdk "github.com/drswork/go-twitter/twitter"
 	telegram "github.com/go-telegram/bot"
 	telegrammodels "github.com/go-telegram/bot/models"
+	"github.com/jordan-wright/email"
 	twiliosdk "github.com/kevinburke/twilio-go"
 	"github.com/line/line-bot-sdk-go/linebot"
 	"github.com/mailgun/mailgun-go/v5"
@@ -89,6 +90,11 @@ func privateClient(ctx context.Context) *http.Client {
 
 // newProviderSend prepares a send to one authorized destination.
 func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[string]string, target string) (sendFn, error) {
+	return newProviderSendWithHeaders(ctx, hc, kind, c, target, nil)
+}
+
+// newProviderSendWithHeaders includes trusted message headers for email replies.
+func newProviderSendWithHeaders(ctx context.Context, hc *http.Client, kind string, c map[string]string, target string, headers map[string]string) (sendFn, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -99,6 +105,20 @@ func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[st
 	case "amazonses":
 		client := ses.NewFromConfig(notificationAWSConfig(c, hc))
 		return func(ctx context.Context, subject, message string) error {
+			if len(headers) != 0 {
+				email := email.NewEmail()
+				email.From, email.To, email.Subject, email.Text = c["sender_address"], []string{target}, subject, []byte(message)
+				for name, value := range headers {
+					email.Headers.Set(name, value)
+				}
+				data, err := email.Bytes()
+				if err != nil {
+					return err
+				}
+				_, err = client.SendRawEmail(ctx, &ses.SendRawEmailInput{Source: aws.String(c["sender_address"]),
+					Destinations: []string{target}, RawMessage: &sestypes.RawMessage{Data: data}})
+				return err
+			}
 			_, err := client.SendEmail(ctx, &ses.SendEmailInput{
 				Source:      aws.String(c["sender_address"]),
 				Destination: &sestypes.Destination{ToAddresses: []string{target}},
@@ -110,6 +130,11 @@ func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[st
 			return err
 		}, nil
 	case "amazonsns":
+		if c["recipient_mode"] == "sms" {
+			return func(ctx context.Context, subject, message string) error {
+				return sendAWSSMS(ctx, hc, c, target, oneBody(subject, message))
+			}, nil
+		}
 		client := sns.NewFromConfig(notificationAWSConfig(c, hc))
 		return func(ctx context.Context, subject, message string) error {
 			_, err := client.Publish(ctx, &sns.PublishInput{
@@ -188,7 +213,7 @@ func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[st
 	case "line-notify":
 		return nil, errors.New("LINE Notify ended service on March 31, 2025")
 	case "mail":
-		return newSMTPNotifier(ctx, c, target)
+		return newSMTPNotifier(ctx, c, target, headers)
 	case "mailgun":
 		client := mailgun.NewMailgun(c["api_key"])
 		client.SetHTTPClient(hc)
@@ -199,6 +224,9 @@ func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[st
 		}
 		return func(ctx context.Context, subject, message string) error {
 			mail := mailgun.NewMessage(c["domain"], c["sender_address"], subject, message, target)
+			for name, value := range headers {
+				mail.AddHeader(name, value)
+			}
 			_, err := client.Send(ctx, mail)
 			return err
 		}, nil
@@ -218,7 +246,10 @@ func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[st
 			body := map[string]any{
 				"from": from, "to": []map[string]string{{"email": target}}, "subject": subject,
 			}
-			if c["body_format"] == "text" {
+			if len(headers) != 0 {
+				body["headers"] = headers
+			}
+			if c["body_format"] == "text" || len(headers) != 0 {
 				body["text"] = message
 			} else {
 				body["html"] = message
@@ -327,7 +358,7 @@ func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[st
 	case "sendgrid":
 		return func(ctx context.Context, subject, message string) error {
 			contentType := "text/html"
-			if c["body_format"] == "text" {
+			if c["body_format"] == "text" || len(headers) != 0 {
 				contentType = "text/plain"
 			}
 			to := sendgridmail.NewPersonalization()
@@ -337,6 +368,9 @@ func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[st
 			mail.SetFrom(sendgridmail.NewEmail(c["sender_name"], c["sender_address"]))
 			mail.AddPersonalizations(to)
 			mail.AddContent(sendgridmail.NewContent(contentType, message))
+			for name, value := range headers {
+				mail.SetHeader(name, value)
+			}
 			req, err := jsonRequest(ctx, http.MethodPost, "https://api.sendgrid.com/v3/mail/send", mail)
 			if err != nil {
 				return err

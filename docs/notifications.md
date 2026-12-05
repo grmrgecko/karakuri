@@ -420,3 +420,79 @@ the account for incoming text notes about every five seconds and
 verifies the contact's account before sending a reply. Add the
 contact in Pushbullet first. The default `device` mode continues to
 send to the named device.
+
+
+## Email bot messages
+
+Use the mailbox that will receive the incoming mail as the sending address.
+Add each approved sender's email address as an endpoint and enable
+**Receive bot messages**. In the flow, use `payload.text` for the body and
+`payload.subject` for the subject when present. The reply uses the original
+message's thread headers and the approved sender address. Messages with a
+different Reply-To address or automated mail are skipped.
+
+### Signed email relay
+
+SMTP, Amazon SES, Mailgun, Mailtrap transactional sending, and SendGrid
+can receive signed deliveries from a trusted mail relay. Configure the
+relay to verify sender identity before forwarding. Give it the public
+HTTPS callback URL shown under the saved connection and a private
+**Receive secret** of 32–256 bytes. Use the same secret in Karakuri.
+Only forward authenticated deliveries for the mailbox used by the
+connection.
+
+The relay sends HTTP POST JSON with `X-Karakuri-Signature` containing
+the hexadecimal HMAC-SHA256 of the exact body bytes. Pass the authenticated
+sender, SMTP envelope recipient, absolute receipt time, original Message-ID,
+and extracted plain text. Include the actual Reply-To when present, and
+set `automated` for mailing-list, bounce, or automated mail.
+
+```json
+{
+  "connection_id": "the-connection-uuid",
+  "sender": "person@example.com",
+  "recipient": "bot@example.com",
+  "message_id": "<status-query-42@example.com>",
+  "received_at": "2026-12-04T18:00:00Z",
+  "subject": "Status",
+  "text": "Check the system",
+  "automated": false
+}
+```
+
+### SendGrid Inbound Parse
+
+Configure an Inbound Parse webhook for the receiving domain. Enable
+raw MIME delivery and attach a signature security policy. Enter its
+Base64 public key as **Parse signature public key** and use the connection's
+HTTPS callback URL. Accepted mail needs a DKIM signature from the
+sender's domain that covers the source and recipient headers, Message-ID
+and the content headers present. Use the mailbox directly in the To field.
+[SendGrid webhook security](https://www.twilio.com/docs/sendgrid/for-developers/parsing-email/securing-your-parse-webhooks).
+
+### Amazon SES receipt rule
+
+Add an SES receipt rule for the receiving mailbox, with spam and virus
+scanning enabled. Publish the Base64 email content to an SNS topic
+configured for signature version 2. Subscribe a dedicated standard SQS queue
+with raw delivery disabled and grant the Karakuri credentials permission to
+receive and delete queue messages. Use a topic and queue in the same AWS
+account and region and restrict the queue policy to the configured topic.
+Enter both resource addresses in the notification service. Karakuri
+discards mail that fails the SES authentication or scanning checks.
+[SES SNS receipt rule](https://docs.aws.amazon.com/ses/latest/dg/receiving-email-action-sns.html).
+
+## AWS End User Messaging SMS
+
+Select **Amazon SNS / AWS SMS** and set **Recipient mode** to `sms`.
+Enter your AWS credentials, region and an SMS-enabled origination number in
+E.164 format. Add the approved remote number as the endpoint target.
+Leave the mode blank to publish to SNS topics.
+
+For receiving, enable two-way SMS on the origination number and select
+an SNS topic with signature version 2. Subscribe a dedicated standard SQS queue
+with raw delivery disabled in the same account and region. Restrict the
+queue policy to the configured topic and grant the Karakuri credentials
+permission to receive and delete queue messages. Enter the topic ARN and
+queue URL in Karakuri and enable **Receive bot messages**. Replies use the
+origination number that received the message.

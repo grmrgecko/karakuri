@@ -88,7 +88,7 @@ func newLarkNotifier(ctx context.Context, client *http.Client, c map[string]stri
 }
 
 // newSMTPNotifier closes its socket on cancellation, including during SMTP I/O.
-func newSMTPNotifier(ctx context.Context, c map[string]string, target string) (sendFn, error) {
+func newSMTPNotifier(ctx context.Context, c map[string]string, target string, headers map[string]string) (sendFn, error) {
 	return sendFn(func(ctx context.Context, subject, message string) error {
 		host, _, err := net.SplitHostPort(c["smtp_host"])
 		if err != nil {
@@ -145,7 +145,10 @@ func newSMTPNotifier(ctx context.Context, c map[string]string, target string) (s
 		e.From = c["sender_address"]
 		e.To = []string{target}
 		e.Subject = subject
-		if c["body_format"] == "html" {
+		for name, value := range headers {
+			e.Headers.Set(name, value)
+		}
+		if c["body_format"] == "html" && len(headers) == 0 {
 			e.HTML = []byte(message)
 		} else {
 			e.Text = []byte(message)

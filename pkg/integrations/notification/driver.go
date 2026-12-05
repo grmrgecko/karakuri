@@ -62,6 +62,10 @@ func (d *Driver) Start(ctx context.Context) error {
 	}
 	if state == integrations.StateConnecting {
 		switch d.cfg.Service {
+		case "amazonses", "amazonsns":
+			if d.cfg.Credentials["receive_queue_url"] != "" {
+				go d.receiveAWSQueue(receiverCtx)
+			}
 		case "pushbullet":
 			go d.receivePushbullet(receiverCtx)
 		case "dingding":
