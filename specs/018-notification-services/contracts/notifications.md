@@ -102,3 +102,17 @@ the configured user ID. The first filtered sync establishes a cursor.
 Incremental sync skips self-messages, edits and encrypted rooms. The reply
 checks current room encryption and uses the originating room and event ID,
 with the thread root when present.
+
+### Mattermost and Rocket.Chat provider behavior
+
+Both use explicit endpoint and sender approval. Mattermost uses the saved
+token to resolve its account and authenticate an outbound WebSocket. It
+admits ordinary posted events and uses the source channel and
+`root_id` when replying. For a top-level post, its ID becomes the reply root.
+
+Rocket.Chat 8.9 and later uses authenticated REST room history. Each room
+has a timestamp watermark and remembers message IDs tied at that timestamp.
+The poll examines up to five history pages of up to 50 messages per room.
+Rocket.Chat may apply a lower response page size. Overflow drops older
+entries and is reported. Each reply verifies that the exact room is still
+unencrypted and sends using the originating room ID and thread root.

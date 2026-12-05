@@ -96,7 +96,7 @@ var services = []Service{
 		{ID: "homeserver", Label: "Homeserver", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "access_token", Label: "Access token", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
-	{ID: "mattermost", Label: "Mattermost", TargetFormat: "channel ID", TargetExample: "channel-id", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "mattermost", SupportsReceive: true, ReceiveSenders: "Comma-separated Mattermost user IDs. Required for receiving.", ReceiveSetup: "Use an access token for a bot that can read and reply in this channel.", Label: "Mattermost", TargetFormat: "channel ID", TargetExample: "channel-id", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "server_url", Label: "Server URL", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "token", Label: "Token", Type: flow.FieldString, Required: false, Control: "password"},
 		{ID: "user_name", Label: "User name", Type: flow.FieldString, Required: false, Control: ""},
@@ -133,7 +133,7 @@ var services = []Service{
 		{ID: "user_name", Label: "User name", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "password", Label: "Password", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
-	{ID: "rocketchat", Label: "Rocket.Chat", TargetFormat: "channel name", TargetExample: "general", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "rocketchat", SupportsReceive: true, ReceiveSenders: "Comma-separated Rocket.Chat user IDs. Required for receiving.", ReceiveSetup: "Use the room ID and an unencrypted room on Rocket.Chat 8.9 or later.", Label: "Rocket.Chat", TargetFormat: "channel name or room ID", TargetExample: "general", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "server_host", Label: "Server host", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "scheme", Label: "Scheme", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "user_id", Label: "User ID", Type: flow.FieldString, Required: true, Control: ""},

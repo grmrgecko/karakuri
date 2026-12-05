@@ -152,3 +152,20 @@ Restart `karakuri-dev.service`, verify active state and localhost:8080.
   connections were removed and no test flows were saved.
 - Provider verification used local fixtures. Live Slack and Matrix
   account delivery remains unverified.
+
+## Mattermost and Rocket.Chat verification
+
+- The Mattermost fixture opened an authorized WebSocket, skipped self and
+  unapproved posts, and dispatched one start attempt for a replayed post.
+  The reply request retained its original channel ID and thread root.
+- The Rocket.Chat fixture processed two history pages in chronological
+  order, skipped stale and unapproved messages, and ignored repeated
+  history. It verified the exact reply thread and refusal after room
+  encryption was enabled.
+- The server build and notification, core node and HTTP tests passed. MCP
+  verified masked edits, receiving endpoint discovery and local test
+  payloads. Chromium verified the provider-specific settings and captured
+  screenshots without console errors. Both temporary connections were
+  removed, and no test flows were saved.
+- Provider checks used local fixtures. Live Mattermost and Rocket.Chat
+  account delivery remains unverified.

@@ -91,7 +91,7 @@ claim delivery to every external service.
 
 ## Two-way notification architecture
 
-Telegram, Discord, Twilio SMS, Slack and unencrypted Matrix rooms implement these contracts. Other provider
+Telegram, Discord, Twilio SMS, Slack, Matrix, Mattermost and Rocket.Chat implement these contracts. Other provider
 transports and companion setups remain in the rollout.
 
 ### Implement each provider in Karakuri

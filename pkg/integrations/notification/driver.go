@@ -69,6 +69,10 @@ func (d *Driver) Start(ctx context.Context) error {
 			go d.receiveSlack(receiverCtx)
 		case "matrix":
 			go d.receiveMatrix(receiverCtx)
+		case "mattermost":
+			go d.receiveMattermost(receiverCtx)
+		case "rocketchat":
+			go d.receiveRocketChat(receiverCtx)
 		case "twilio":
 			if !strings.HasSuffix(d.cfg.Credentials["receive_url"], CallbackPath+d.ID().String()) {
 				d.receiveStatus(receiverCtx, integrations.StateError, "Twilio callback URL must end with this connection's callback path")

@@ -219,3 +219,29 @@ Bot message listens for new text from those users. Reply to bot message
 responds in the originating room or thread. Receiving and replying support
 unencrypted rooms. Encrypted rooms are skipped, and a pending reply fails
 if the room becomes encrypted.
+
+## Mattermost bot messages
+
+Create or edit a Mattermost service with your server URL and bot access
+token. The bot needs permission to read and post in the channel. Add its
+channel ID as the endpoint, enable **Receive bot messages**, and enter the
+Mattermost user IDs approved to trigger flows. Direct-message channels and
+shared channels use the same endpoint setup.
+
+Karakuri listens on the server's WebSocket. Replies use the original
+channel and thread. An incoming top-level post becomes the start of a new
+thread. Username and password credentials can still send notifications.
+Receiving uses the access token.
+
+## Rocket.Chat bot messages
+
+Configure the Rocket.Chat server host, scheme, bot user ID, and personal
+access token. Use an unencrypted channel or direct-message room the bot
+can read and post in. Enter the room ID as the endpoint, enable **Receive
+bot messages**, and list the user IDs allowed to start flows. Channel names
+can still be used for sending. Receiving uses the stable room ID.
+
+Receiving requires Rocket.Chat 8.9 or later. Karakuri checks room history
+about every five seconds and includes messages in threads. Replies use the
+original room and thread. A burst that exceeds the history batch limit
+may skip older messages and appears as a receiving error in Settings.

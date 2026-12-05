@@ -145,6 +145,8 @@ func (c Config) Validate() error {
 	return validateCredentials(c)
 }
 
+var chatServiceID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
 var e164 = regexp.MustCompile(`^\+[1-9][0-9]{1,14}$`)
 
 // receivingTarget validates the provider-specific allowlist and canonical key.
@@ -173,6 +175,20 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 	case "matrix":
 		if !matrixRoomID(target) || !matrixUserID(c.Credentials["user_id"]) {
 			return "", fmt.Errorf("receiving requires a Matrix room ID and bot user ID")
+		}
+		needsSenders = true
+	case "mattermost":
+		if !chatServiceID.MatchString(target) || c.Credentials["token"] == "" {
+			return "", fmt.Errorf("receiving requires a Mattermost channel ID and access token")
+		}
+		server, err := url.Parse(c.Credentials["server_url"])
+		if err != nil || server.RawQuery != "" || server.ForceQuery || server.Fragment != "" {
+			return "", fmt.Errorf("Mattermost receiving requires a server URL without query or fragment")
+		}
+		needsSenders = true
+	case "rocketchat":
+		if !chatServiceID.MatchString(target) || !chatServiceID.MatchString(c.Credentials["user_id"]) {
+			return "", fmt.Errorf("receiving requires a Rocket.Chat room ID and account user ID")
 		}
 		needsSenders = true
 	case "twilio":
@@ -207,6 +223,8 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 			valid = slackUserID.MatchString(raw)
 		case "matrix":
 			valid = matrixUserID(raw)
+		case "mattermost", "rocketchat":
+			valid = chatServiceID.MatchString(raw)
 		}
 		if !valid || senders[id] {
 			return "", fmt.Errorf("approved sender IDs must be distinct, valid provider IDs")
