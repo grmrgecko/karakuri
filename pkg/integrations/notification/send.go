@@ -36,7 +36,6 @@ import (
 	"github.com/slack-go/slack"
 	textmagic "github.com/textmagic/textmagic-rest-go-v2/v3"
 	"google.golang.org/api/chat/v1"
-	"google.golang.org/api/option"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -156,11 +155,7 @@ func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[st
 	case "fcm":
 		return newFirebaseNotifier(ctx, hc, c, target)
 	case "googlechat":
-		client, err := authenticatedGoogleClient(ctx, hc, []byte(c["credentials_json"]), "https://www.googleapis.com/auth/chat.bot")
-		if err != nil {
-			return nil, err
-		}
-		svc, err := chat.NewService(ctx, option.WithHTTPClient(client))
+		svc, err := newGoogleChatService(ctx, hc, c["credentials_json"])
 		if err != nil {
 			return nil, err
 		}
@@ -169,25 +164,8 @@ func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[st
 			return err
 		}, nil
 	case "http":
-		var headers map[string]string
-		if raw := c["headers_json"]; raw != "" {
-			if err := json.Unmarshal([]byte(raw), &headers); err != nil {
-				return nil, err
-			}
-		}
-		method := c["method"]
-		if method == "" {
-			method = http.MethodPost
-		}
 		return func(ctx context.Context, subject, message string) error {
-			req, err := jsonRequest(ctx, method, target, map[string]string{"subject": subject, "message": message})
-			if err != nil {
-				return err
-			}
-			for name, value := range headers {
-				req.Header.Set(name, value)
-			}
-			return responseJSON(hc, req, nil)
+			return sendHTTPNotification(ctx, hc, c, target, map[string]string{"subject": subject, "message": message})
 		}, nil
 	case "lark":
 		return newLarkNotifier(ctx, hc, c, target, false)

@@ -92,7 +92,8 @@ claim delivery to every external service.
 ## Two-way notification architecture
 
 Telegram, Discord, Twilio SMS, Slack, Matrix, Mattermost, Rocket.Chat, LINE
-and WhatsApp Business Cloud implement these contracts. Other provider
+and WhatsApp Business Cloud implement these contracts, alongside Viber,
+Plivo, Lark, Google Chat and the signed HTTP bridge. Other provider
 transports and companion setups remain in the rollout. LINE and WhatsApp
 share bounded signed JSON intake on the connection-scoped callback route.
 LINE resolves the destination from the channel token using its SDK. WhatsApp
@@ -216,3 +217,25 @@ migration. Deploy and invoke still use current permissions. Provider modes
 requiring new credentials get optional fields or distinct service entries,
 with explicit setup and stable old IDs. Send verification exercises the saved destinations, payload formats and
 error handling after the direct provider migration.
+
+
+## Additional provider transport choices
+
+- Viber verifies the body HMAC using the bot token. Its Go callback model
+  supplies the event, sender, timestamp and message token. Outbound HTTP
+  stays cancellable and uses the exact subscriber ID.
+- Plivo verifies the V2 URL signature and a private callback query token.
+  V2 alone covers the base URL and nonce. The account messaging API
+  checks the inbound record's direction, type, numbers and receipt
+  timestamp. The reply uses the same receiving number.
+- Lark uses the official SDK long connection and a per-app receiving
+  lease. The driver owns cancellation and reconnection. Match app ID,
+  tenant, chat ID and approved user open ID before delivery. The existing
+  message SDK replies to the source message ID and preserves its topic.
+- Google Chat uses the Google ID-token validator with the callback URL as
+  audience and checks the verified Chat system account. App credentials
+  authorize replies through the Chat API, with required thread matching
+  when the event supplies a thread.
+- HTTP bridges sign text, stable routing fields and a timestamp with HMAC
+  SHA-256. The endpoint pins the reply URL. Existing outbound HTTP
+  sends retain their subject and message payload.

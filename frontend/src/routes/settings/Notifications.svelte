@@ -15,6 +15,7 @@
     target_example: string;
     unavailable?: string;
     supports_receive?: boolean;
+    receive_webhook?: boolean;
     receive_setup?: string;
     receive_senders?: string;
   }
@@ -134,7 +135,7 @@
           <p class="text-sm opacity-70">{serviceLabel(connection.config.service)} · {connection.enabled ? 'Enabled' : 'Disabled'}</p>
           <p class="text-sm mt-2">{((connection.config.endpoints ?? []) as Endpoint[]).map((e) => e.label).join(', ')}</p>
           {#if connection.enabled && ((connection.config.endpoints ?? []) as Endpoint[]).some((e) => e.receive)}
-            <p class="text-sm mt-1">Receiving: {connection.status.state === 'connected' ? 'Listening' : connection.status.state === 'connecting' ? (['twilio', 'line', 'whatsapp'].includes(String(connection.config.service)) ? 'Waiting for webhook' : 'Starting') : 'Unavailable'}</p>
+            <p class="text-sm mt-1">Receiving: {connection.status.state === 'connected' ? 'Listening' : connection.status.state === 'connecting' ? (services.find((option) => option.id === connection.config.service)?.receive_webhook ? 'Waiting for webhook' : 'Starting') : 'Unavailable'}</p>
           {/if}
           {#if connection.status.error}<p class="text-sm text-red-400 mt-2">{connection.status.error}</p>{/if}
         </div>
@@ -211,7 +212,7 @@
           </fieldset>
         {/each}
       {/if}
-      {#if editing && ['twilio', 'line', 'whatsapp'].includes(service)}
+      {#if editing && selected?.receive_webhook}
         <p class="text-xs opacity-60">Callback path <code>/api/notification_ingress/{editing.id}</code></p>
       {/if}
       <label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={enabled} /> Enabled</label>

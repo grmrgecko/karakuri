@@ -57,6 +57,7 @@ requires independent implementation agents or a new branch.
 - [x] T022 Implement Slack Socket Mode and unencrypted Matrix room receiving and replies.
 - [x] T023 Implement Mattermost WebSocket and Rocket.Chat room-history receiving and replies.
 - [x] T024 Implement signed LINE Messaging API and WhatsApp Business Cloud text webhooks and origin-bound replies.
+- [x] T025 Implement Viber, Plivo SMS, Lark, Google Chat and signed HTTP bridge receiving and replies.
 - [ ] T018 Implement the other chat, SMS, email and companion provider modes
   in the [coverage matrix](providers.md) using provider SDKs or direct protocols.
 - [x] T019 Add receiving controls, endpoint picker, Telegram setup and

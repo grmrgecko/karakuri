@@ -12,6 +12,7 @@ type Service struct {
 	TargetExample   string           `json:"target_example"`
 	ReceiveSetup    string           `json:"receive_setup,omitempty"`
 	ReceiveSenders  string           `json:"receive_senders,omitempty"`
+	ReceiveWebhook  bool             `json:"receive_webhook,omitempty"`
 	SupportsReceive bool             `json:"supports_receive,omitempty"`
 	Unavailable     string           `json:"unavailable,omitempty"`
 }
@@ -51,19 +52,22 @@ var services = []Service{
 		{ID: "credentials_json", Label: "Credentials JSON", Type: flow.FieldText, Required: true, Control: "password"},
 		{ID: "project_id", Label: "Project ID", Type: flow.FieldString, Required: false, Control: ""},
 	}},
-	{ID: "googlechat", Label: "Google Chat", TargetFormat: "bare space ID", TargetExample: "AAAA12345", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "googlechat", SupportsReceive: true, ReceiveWebhook: true, ReceiveSetup: "Configure a Google Chat app HTTP endpoint with URL authentication audience. Group messages must be addressed to the app.", ReceiveSenders: "Comma-separated Google Chat user resource names, such as users/123456789.", Label: "Google Chat", TargetFormat: "bare space ID", TargetExample: "AAAA12345", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "credentials_json", Label: "Credentials JSON", Type: flow.FieldText, Required: true, Control: "password"},
+		{ID: "receive_url", Label: "Public receive URL", Type: flow.FieldString, Help: "Set this exact HTTPS URL as the Chat app HTTP endpoint. Use the same Cloud project as the credentials."},
 	}},
-	{ID: "http", Label: "HTTP webhook", TargetFormat: "http(s) webhook URL", TargetExample: "https://example.com/notify", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "http", ReceiveWebhook: true, SupportsReceive: true, ReceiveSenders: "Comma-separated peer IDs accepted from signed bridge requests.", ReceiveSetup: "Sign the JSON event with the receive secret. The target URL receives replies.", Label: "HTTP webhook", TargetFormat: "http(s) webhook URL", TargetExample: "https://example.com/notify", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "headers_json", Label: "Headers JSON", Type: flow.FieldText, Required: false, Control: "password"},
 		{ID: "method", Label: "Method", Type: flow.FieldString, Required: false, Control: ""},
+		{ID: "receive_secret", Label: "Receive secret", Type: flow.FieldString, Control: "password", Help: "Required for receiving signed JSON events."},
 	}},
-	{ID: "lark", Label: "Lark custom app", TargetFormat: "JSON receiver descriptor", TargetExample: "{\"type\":\"chat_id\",\"id\":\"oc_xxx\"}", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "lark", SupportsReceive: true, ReceiveSetup: "Enable long connection delivery for message events in your custom app. Lark delivers group text according to the app’s scopes.", ReceiveSenders: "Comma-separated Lark open user IDs. Required in direct and group chats.", Label: "Lark custom app", TargetFormat: "JSON receiver descriptor", TargetExample: "{\"type\":\"chat_id\",\"id\":\"oc_xxx\"}", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "app_id", Label: "App ID", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "app_secret", Label: "App secret", Type: flow.FieldString, Required: true, Control: "password"},
+		{ID: "tenant_key", Label: "Tenant key", Type: flow.FieldString, Control: "password", Help: "Required when receiving events. Copy the tenant key for this app’s workspace."},
 	}},
 	{ID: "lark-webhook", Label: "Lark webhook", TargetFormat: "http(s) webhook URL", TargetExample: "https://open.larksuite.com/open-apis/bot/v2/hook/token", Unavailable: "", ConfigSpec: []flow.FieldSpec{}},
-	{ID: "line", SupportsReceive: true, ReceiveSenders: "Comma-separated LINE user IDs. Required for group and room endpoints.", ReceiveSetup: "Set this connection’s callback URL as the Messaging API channel webhook.", Label: "LINE Messaging API", TargetFormat: "user, group or room ID", TargetExample: "U0123456789abcdef0123456789abcdef", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "line", ReceiveWebhook: true, SupportsReceive: true, ReceiveSenders: "Comma-separated LINE user IDs. Required for group and room endpoints.", ReceiveSetup: "Set this connection’s callback URL as the Messaging API channel webhook.", Label: "LINE Messaging API", TargetFormat: "user, group or room ID", TargetExample: "U0123456789abcdef0123456789abcdef", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "channel_secret", Label: "Channel secret", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "channel_access_token", Label: "Channel access token", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
@@ -112,10 +116,12 @@ var services = []Service{
 		{ID: "priority_id", Label: "Priority ID", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "notification_type", Label: "Notification type", Type: flow.FieldString, Required: false, Control: ""},
 	}},
-	{ID: "plivo", Label: "Plivo SMS", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "plivo", SupportsReceive: true, ReceiveWebhook: true, ReceiveSetup: "Use the E.164 number as Source. Set a public receive URL and a secret token for your Plivo application’s POST callback.", Label: "Plivo SMS", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "auth_id", Label: "Auth ID", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "auth_token", Label: "Auth token", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "source", Label: "Source", Type: flow.FieldString, Required: true, Control: ""},
+		{ID: "receive_url", Label: "Public receive URL", Type: flow.FieldString, Help: "Use the public HTTPS URL for this connection, without a query string."},
+		{ID: "receive_secret", Label: "Receive secret", Type: flow.FieldString, Control: "password", Help: "Append this secret as the token query parameter in the Plivo application URL."},
 	}},
 	{ID: "pushbullet", Label: "Pushbullet", TargetFormat: "device nickname", TargetExample: "Phone", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "api_token", Label: "Api token", Type: flow.FieldString, Required: true, Control: "password"},
@@ -161,7 +167,7 @@ var services = []Service{
 		{ID: "user_name", Label: "User name", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "api_key", Label: "API key", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
-	{ID: "twilio", SupportsReceive: true, ReceiveSetup: "Enter a public HTTPS callback URL for this connection. The endpoint phone number is the approved sender.", Label: "Twilio SMS", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "twilio", ReceiveWebhook: true, SupportsReceive: true, ReceiveSetup: "Enter a public HTTPS callback URL for this connection. The endpoint phone number is the approved sender.", Label: "Twilio SMS", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "account_sid", Label: "Account SID", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "auth_token", Label: "Auth token", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "from_phone_number", Label: "From phone number", Type: flow.FieldString, Required: true, Control: ""},
@@ -173,7 +179,7 @@ var services = []Service{
 		{ID: "access_token", Label: "Access token", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "access_token_secret", Label: "Access token secret", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
-	{ID: "viber", Label: "Viber", TargetFormat: "subscribed user ID", TargetExample: "viber-user-id", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "viber", ReceiveWebhook: true, SupportsReceive: true, ReceiveSetup: "Register this connection’s public HTTPS callback URL with your Viber bot. The endpoint target is the approved user ID.", Label: "Viber", TargetFormat: "subscribed user ID", TargetExample: "viber-user-id", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "app_key", Label: "App key", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "sender_name", Label: "Sender name", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "sender_avatar", Label: "Sender avatar", Type: flow.FieldString, Required: false, Control: ""},
@@ -190,7 +196,7 @@ var services = []Service{
 		{ID: "token", Label: "Token", Type: flow.FieldString, Required: false, Control: "password"},
 		{ID: "encoding_aes_key", Label: "Encoding AES key", Type: flow.FieldString, Required: false, Control: "password"},
 	}},
-	{ID: "whatsapp", Label: "WhatsApp Business Cloud", SupportsReceive: true, ReceiveSetup: "Subscribe your Meta app to WhatsApp messages and configure its webhook with this callback URL and verify token.", TargetFormat: "international phone number or business-scoped user ID", TargetExample: "+15551234567", ConfigSpec: []flow.FieldSpec{
+	{ID: "whatsapp", ReceiveWebhook: true, Label: "WhatsApp Business Cloud", SupportsReceive: true, ReceiveSetup: "Subscribe your Meta app to WhatsApp messages and configure its webhook with this callback URL and verify token.", TargetFormat: "international phone number or business-scoped user ID", TargetExample: "+15551234567", ConfigSpec: []flow.FieldSpec{
 		{ID: "access_token", Label: "Access token", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "phone_number_id", Label: "Business phone number ID", Type: flow.FieldString, Required: true},
 		{ID: "business_account_id", Label: "WhatsApp business account ID", Type: flow.FieldString, Help: "Required to receive messages."},

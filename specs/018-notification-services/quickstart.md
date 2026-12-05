@@ -192,3 +192,18 @@ Restart `karakuri-dev.service`, verify active state and localhost:8080.
   test broker connection timed out during earlier runs. The development
   service was restarted and answered HTTP requests on its configured
   listener.
+
+## Viber, Plivo, Lark, Google Chat and HTTP bridge verification
+
+- Provider fixtures checked unauthorized, malformed and repeated deliveries,
+  provider/account scope, and the exact outbound user, number or thread.
+  Relevant server and frontend test targets passed.
+- Local MCP checks verified receiving endpoint discovery and masked edits.
+  A deployed HTTP bridge flow received a signed event and sent one reply
+  to a local receiver with the source sender and message ID. A duplicate,
+  invalid signature and unapproved sender added no run or reply.
+- Chromium checked the receiving controls and the saved bridge callback
+  path and status before and after delivery. Screenshots were captured
+  without console errors. Temporary flows and connections were removed.
+- The development service restarted and answered HTTP. Live delivery
+  through the four external providers was not exercised.

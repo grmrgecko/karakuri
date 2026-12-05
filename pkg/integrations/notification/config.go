@@ -191,6 +191,27 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 			return "", fmt.Errorf("receiving requires a Rocket.Chat room ID and account user ID")
 		}
 		needsSenders = true
+	case "googlechat":
+		if !chatServiceID.MatchString(target) || !fullCallbackURLValid(c.Credentials["receive_url"]) {
+			return "", fmt.Errorf("Google Chat receiving requires a bare space ID and public HTTPS callback URL")
+		}
+		needsSenders = true
+	case "http":
+		if len(c.Credentials["receive_secret"]) < 32 || len(c.Credentials["receive_secret"]) > 256 {
+			return "", fmt.Errorf("HTTP bridge receiving requires a secret of 32–256 bytes")
+		}
+		needsSenders = true
+		target = e.ID
+	case "viber":
+		if !viberUserID.MatchString(target) || len(e.AllowedSenders) != 0 {
+			return "", fmt.Errorf("the endpoint must be the approved Viber user ID")
+		}
+	case "lark":
+		target = larkReceivingChat(target)
+		if target == "" || !chatServiceID.MatchString(c.Credentials["tenant_key"]) {
+			return "", fmt.Errorf("Lark receiving requires a chat_id receiver and the tenant key")
+		}
+		needsSenders = true
 	case "line":
 		if !lineConversationID.MatchString(target) {
 			return "", fmt.Errorf("receiving requires a LINE user, group or room ID")
@@ -206,12 +227,19 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 			return "", fmt.Errorf("the endpoint is the approved WhatsApp sender")
 		}
 		target = whatsappRecipient(target)
+	case "plivo":
+		if !e164.MatchString(target) || !e164.MatchString(c.Credentials["source"]) ||
+			target == c.Credentials["source"] || !chatServiceID.MatchString(c.Credentials["auth_id"]) ||
+			!fullCallbackURLValid(c.Credentials["receive_url"]) || !chatServiceID.MatchString(c.Credentials["receive_secret"]) ||
+			len(c.Credentials["receive_secret"]) < 32 || len(e.AllowedSenders) != 0 {
+			return "", fmt.Errorf("Plivo receiving requires distinct E.164 numbers, a public callback URL and a URL-safe secret of 32–128 characters")
+		}
 	case "twilio":
 		if !e164.MatchString(target) || !e164.MatchString(c.Credentials["from_phone_number"]) ||
 			target == c.Credentials["from_phone_number"] || !twilioAccountID.MatchString(c.Credentials["account_sid"]) {
 			return "", fmt.Errorf("receiving requires distinct E.164 numbers and a Twilio Account SID")
 		}
-		if !twilioCallbackValid(c.Credentials["receive_url"]) {
+		if !fullCallbackURLValid(c.Credentials["receive_url"]) {
 			return "", fmt.Errorf("receiving requires a public HTTPS callback URL")
 		}
 		if len(e.AllowedSenders) != 0 {
@@ -238,9 +266,13 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 			valid = slackUserID.MatchString(raw)
 		case "matrix":
 			valid = matrixUserID(raw)
+		case "googlechat":
+			valid = googleChatUserID.MatchString(raw)
+		case "lark":
+			valid = larkOpenID.MatchString(raw)
 		case "line":
 			valid = lineUserID.MatchString(raw)
-		case "mattermost", "rocketchat":
+		case "mattermost", "rocketchat", "http":
 			valid = chatServiceID.MatchString(raw)
 		}
 		if !valid || senders[id] {

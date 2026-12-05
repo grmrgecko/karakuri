@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/grmrgecko/karakuri/pkg/integrations"
 	twilio "github.com/kevinburke/twilio-go"
 )
@@ -20,17 +19,6 @@ var (
 	activeTwilioCallbacks = make(chan struct{}, 8)
 	twilioMessageID       = regexp.MustCompile(`^SM[0-9a-fA-F]{32}$`)
 )
-
-// twilioCallbackValid checks the exact URL shape used for webhook signing.
-func twilioCallbackValid(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
-		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.EscapedPath() != u.Path {
-		return false
-	}
-	id, err := uuid.Parse(strings.TrimPrefix(u.Path, CallbackPath))
-	return err == nil && u.Path == CallbackPath+id.String()
-}
 
 // serveTwilioCallback authenticates the configured URL and acknowledges receipt.
 func (d *Driver) serveTwilioCallback(w http.ResponseWriter, r *http.Request, hc *http.Client) {

@@ -33,6 +33,7 @@ require (
 	github.com/go-chi/chi/v5 v5.3.1
 	github.com/go-chi/cors v1.2.2
 	github.com/go-lark/lark/v2 v2.0.1
+	github.com/go-microbot/viber v0.6.0
 	github.com/go-rod/rod v0.116.2
 	github.com/go-telegram/bot v1.31.1
 	github.com/golang-jwt/jwt/v5 v5.3.1
@@ -47,6 +48,7 @@ require (
 	github.com/jsimonetti/go-artnet v0.0.0-20260802192102-e8e2a0ba41be
 	github.com/kardianos/service v1.3.0
 	github.com/kevinburke/twilio-go v0.0.0-20260522200016-74f727d55757
+	github.com/larksuite/oapi-sdk-go/v3 v3.14.0
 	github.com/ledongthuc/pdf v0.0.0-20250511090121-5959a4027728
 	github.com/line/line-bot-sdk-go v7.8.0+incompatible
 	github.com/mailgun/mailgun-go/v5 v5.19.3
@@ -138,6 +140,7 @@ require (
 	github.com/go-playground/universal-translator v0.18.1 // indirect
 	github.com/go-playground/validator/v10 v10.23.0 // indirect
 	github.com/gofrs/uuid v4.4.0+incompatible // indirect
+	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/google/go-querystring v1.1.0 // indirect
 	github.com/google/s2a-go v0.1.9 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.20 // indirect

@@ -4,12 +4,16 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/grmrgecko/karakuri/pkg/integrations"
 )
 
@@ -45,7 +49,9 @@ func (d *Driver) ServeCallback(w http.ResponseWriter, r *http.Request) {
 	switch d.cfg.Service {
 	case "twilio":
 		d.serveTwilioCallback(w, r, nil)
-	case "line", "whatsapp":
+	case "plivo":
+		d.servePlivoCallback(driverCtx, w, r, nil)
+	case "line", "whatsapp", "viber", "http", "googlechat":
 		d.serveChatCallback(driverCtx, w, r)
 	default:
 		http.NotFound(w, r)
@@ -92,8 +98,16 @@ func (d *Driver) serveChatCallback(driverCtx context.Context, w http.ResponseWri
 		err = d.receiveLINECallback(ctx, privateClient(ctx), body, r.Header.Get("X-Line-Signature"), received)
 	case "whatsapp":
 		err = d.receiveWhatsAppCallback(ctx, body, r.Header.Get("X-Hub-Signature-256"))
+	case "viber":
+		err = d.receiveViberCallback(ctx, body, r.Header.Get("X-Viber-Content-Signature"))
+	case "http":
+		err = d.receiveBridgeCallback(ctx, body, r.Header.Get("X-Karakuri-Signature"))
+	case "googlechat":
+		err = d.receiveGoogleChatCallback(ctx, body, r.Header.Get("Authorization"))
 	}
 	switch {
+	case errors.Is(err, errCallbackSignature) && d.cfg.Service == "googlechat":
+		http.Error(w, err.Error(), http.StatusUnauthorized)
 	case errors.Is(err, errCallbackSignature):
 		http.Error(w, err.Error(), http.StatusForbidden)
 	case errors.Is(err, errCallbackPayload):
@@ -112,4 +126,24 @@ func chatCallbackMAC(secret string, body []byte) []byte {
 	mac := hmac.New(sha256.New, []byte(secret))
 	_, _ = mac.Write(body)
 	return mac.Sum(nil)
+}
+
+// verifyHexCallbackMAC compares a hex-encoded signature to the raw body's HMAC.
+func verifyHexCallbackMAC(secret string, body []byte, signature string) bool {
+	if len(signature) != sha256.Size*2 {
+		return false
+	}
+	actual, err := hex.DecodeString(signature)
+	return err == nil && hmac.Equal(actual, chatCallbackMAC(secret, body))
+}
+
+// fullCallbackURLValid checks the exact URL shape used for webhook signing.
+func fullCallbackURLValid(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.EscapedPath() != u.Path {
+		return false
+	}
+	id, err := uuid.Parse(strings.TrimPrefix(u.Path, CallbackPath))
+	return err == nil && u.Path == CallbackPath+id.String()
 }

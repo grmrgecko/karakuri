@@ -288,3 +288,93 @@ number. Send the reply within the 24-hour customer service window. **Send
 notification** also sends free-form text and requires an open customer
 service window. Template messages and group chats require other capabilities
 from WhatsApp.
+
+
+## Viber bot messages
+
+Create a Viber service with your commercial bot's app key and sender
+name. Use the Viber user ID as the endpoint target and enable **Receive
+bot messages**. Viber user IDs are specific to the bot. Use an ID from
+that bot's events or existing subscriber records.
+
+Save and enable the service. Reopen its settings and append the callback
+path to Karakuri's public HTTPS origin. Register this URL using Viber's
+[Set webhook API](https://developers.viber.com/docs/api/rest-bot-api/#setting-a-webhook).
+The bot receives direct text from the saved user and replies in the
+same conversation. Viber applies its usual subscriber and account rules.
+
+## Plivo SMS bot messages
+
+Create a Plivo service with an account or subaccount that owns an
+SMS-capable number. Enter that number in E.164 format in **Source**.
+Add the remote sender's E.164 number as the endpoint. Save the service
+to obtain its callback path, then reopen it and enter the public HTTPS
+URL without query parameters in **Public receive URL**. Set a random
+32–128 character URL-safe **Receive secret**, using letters, digits,
+underscores or hyphens. Enable **Receive bot messages** and save.
+
+Set the Plivo application's **Message URL** to the public URL followed
+by `?token=` and the secret. Select HTTP POST and assign the application
+to the receiving number. Keep the full URL private. The flow receives
+ordinary SMS text and replies from the number in **Source**.
+
+## Lark bot messages
+
+Enable the bot capability in a tenant's Lark custom app and subscribe
+to **Receive messages** (`im.message.receive_v1`) using **long connection**
+delivery. Publish and install the app with the permissions needed for
+direct messages or group mentions. Group messages that Lark delivers
+depend on the app's permissions.
+
+Enter the app ID, app secret and workspace tenant key in Karakuri.
+For a direct or group conversation, set the target to
+`{"type":"chat_id","id":"oc_..."}` using its Lark chat ID. Enable
+**Receive bot messages** and add the approved users' open IDs
+(`ou_...`). Use IDs from the same app and workspace. A deployed flow
+can reply to the source message, including when it belongs to a topic.
+
+## Google Chat bot messages
+
+Create an interactive Google Chat app with an HTTP endpoint. Use
+the **HTTP endpoint URL** authentication audience option. Configure
+Karakuri with the Chat app's service account JSON from the same
+project. Save the service to obtain the callback path, then enter
+the full public HTTPS URL in **Public receive URL** and in Google
+Chat's connection settings.
+
+Use the bare space ID as the endpoint target, enable **Receive bot
+messages**, and add approved user resource names such as `users/123456789`.
+Add the app to the space and address it there, or send it a direct message.
+Replies use the source space and its thread when available.
+[Google Chat app configuration](https://developers.google.com/workspace/chat/configure-chat-api).
+
+## Signed HTTP bridge
+
+An HTTP webhook service can receive text from a peer that signs JSON.
+Set a private **Receive secret** of 32–256 bytes and put it in the peer's
+configuration as well. Use the peer's reply URL as the endpoint target,
+enable **Receive bot messages**, and enter the sender IDs it may present.
+Save the service and append its callback path to Karakuri's public HTTPS origin.
+
+The peer sends an HTTP POST with `Content-Type: application/json` and
+`X-Karakuri-Signature` containing the hexadecimal HMAC-SHA256 of the
+exact request bytes, using the receive secret. The body contains these
+fields. Use the actual send time in RFC 3339 format and a stable
+message ID when retrying.
+
+```json
+{
+  "connection_id": "the-connection-uuid",
+  "endpoint_id": "helpdesk",
+  "sender_id": "operator-42",
+  "message_id": "message-423",
+  "sent_at": "2026-12-04T18:00:00Z",
+  "text": "status"
+}
+```
+
+Sender and message IDs use 1–128 letters, digits, underscores or hyphens.
+The reply uses the saved endpoint URL, method and headers. Its JSON gives
+the rendered `subject` and `message`, plus the original `sender_id` and
+`reply_to` message ID. A synchronous 200 acknowledgement of an incoming
+message is independent of whether the flow replies later.

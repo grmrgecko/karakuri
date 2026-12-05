@@ -62,6 +62,8 @@ func (d *Driver) Start(ctx context.Context) error {
 	}
 	if state == integrations.StateConnecting {
 		switch d.cfg.Service {
+		case "lark":
+			go d.receiveLark(receiverCtx)
 		case "telegram":
 			go d.receiveTelegram(receiverCtx)
 		case "discord":
@@ -74,9 +76,9 @@ func (d *Driver) Start(ctx context.Context) error {
 			go d.receiveMattermost(receiverCtx)
 		case "rocketchat":
 			go d.receiveRocketChat(receiverCtx)
-		case "twilio":
+		case "twilio", "plivo", "googlechat":
 			if !strings.HasSuffix(d.cfg.Credentials["receive_url"], CallbackPath+d.ID().String()) {
-				d.receiveStatus(receiverCtx, integrations.StateError, "Twilio callback URL must end with this connection's callback path")
+				d.receiveStatus(receiverCtx, integrations.StateError, "Public callback URL must end with this connection's callback path")
 			}
 		}
 	}
