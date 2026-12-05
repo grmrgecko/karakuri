@@ -2,7 +2,7 @@
 
 **Feature**: `specs/018-notification-services`
 **Created**: 2026-10-06
-**Status**: Outbound notifications and two-way Telegram, Discord, Twilio SMS, Slack, Matrix, Mattermost, Rocket.Chat, LINE, WhatsApp Business Cloud, Viber, Plivo, Lark, Google Chat and signed HTTP bridge implemented. Other two-way providers planned.
+**Status**: Outbound notifications and two-way Telegram, Discord, Twilio SMS, Slack, Matrix, Mattermost, Rocket.Chat, LINE, WhatsApp Business Cloud, Viber, Plivo, Lark, Google Chat, signed HTTP bridge, WeChat, DingTalk and Pushbullet chat implemented. Other two-way providers planned.
 **Input**: Send notifications using every service supported by nikoksr/notify. Settings configure each service and its allowed endpoints. Let a message sent to any supported bot-capable provider start a flow that processes it and responds. Implement each provider in Karakuri using provider SDKs or direct protocol calls.
 
 ## User scenarios and testing

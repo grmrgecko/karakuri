@@ -40,8 +40,11 @@ var services = []Service{
 	{ID: "bark", Label: "Bark", TargetFormat: "http(s) server URL", TargetExample: "https://api.day.app/", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "device_key", Label: "Device key", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
-	{ID: "dingding", Label: "DingTalk", TargetFormat: "robot access token", TargetExample: "robot-token", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "dingding", Label: "DingTalk", SupportsReceive: true, ReceiveSetup: "Configure an enterprise app robot in Stream Mode. Group messages must mention the robot.", ReceiveSenders: "Comma-separated employee IDs. Required in groups. A direct endpoint uses its target employee ID.", TargetFormat: "robot access token, user:employee-id, or group:conversation-id", TargetExample: "robot-token", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "secret", Label: "Secret", Type: flow.FieldString, Required: false, Control: "password"},
+		{ID: "app_id", Label: "App Client ID", Type: flow.FieldString, Help: "Set for a Stream Mode app robot."},
+		{ID: "app_secret", Label: "App secret", Type: flow.FieldString, Control: "password"},
+		{ID: "corp_id", Label: "Organization ID", Type: flow.FieldString, Help: "Required when receiving. Use the enterprise CorpID."},
 	}},
 	{ID: "discord", SupportsReceive: true, ReceiveSenders: "Comma-separated Discord user IDs. Required for every receiving endpoint.", Label: "Discord", TargetFormat: "channel ID", TargetExample: "123456789012345678", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "token", Label: "Token", Type: flow.FieldString, Required: true, Control: "password"},
@@ -123,8 +126,9 @@ var services = []Service{
 		{ID: "receive_url", Label: "Public receive URL", Type: flow.FieldString, Help: "Use the public HTTPS URL for this connection, without a query string."},
 		{ID: "receive_secret", Label: "Receive secret", Type: flow.FieldString, Control: "password", Help: "Append this secret as the token query parameter in the Plivo application URL."},
 	}},
-	{ID: "pushbullet", Label: "Pushbullet", TargetFormat: "device nickname", TargetExample: "Phone", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "pushbullet", Label: "Pushbullet", SupportsReceive: true, ReceiveSetup: "Select chat recipient mode and use an existing Pushbullet contact’s email address as the endpoint target.", TargetFormat: "device nickname or contact email", TargetExample: "Phone", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "api_token", Label: "Api token", Type: flow.FieldString, Required: true, Control: "password"},
+		{ID: "recipient_mode", Label: "Recipient mode", Type: flow.FieldString, Help: "Use chat for registered contacts. Leave blank or enter device for device nicknames."},
 	}},
 	{ID: "pushbullet-sms", Label: "Pushbullet SMS", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "api_token", Label: "Api token", Type: flow.FieldString, Required: true, Control: "password"},
@@ -190,11 +194,12 @@ var services = []Service{
 		{ID: "subscriber", Label: "Subscriber", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "ttl", Label: "TTL", Type: flow.FieldString, Required: false, Control: ""},
 	}},
-	{ID: "wechat", Label: "WeChat", TargetFormat: "OpenID", TargetExample: "wechat-openid", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "wechat", SupportsReceive: true, ReceiveWebhook: true, ReceiveSetup: "Configure Safe Mode (encrypted XML) in your Official Account. The account needs the customer service messaging permission.", Label: "WeChat", TargetFormat: "OpenID", TargetExample: "wechat-openid", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "app_id", Label: "App ID", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "app_secret", Label: "App secret", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "token", Label: "Token", Type: flow.FieldString, Required: false, Control: "password"},
 		{ID: "encoding_aes_key", Label: "Encoding AES key", Type: flow.FieldString, Required: false, Control: "password"},
+		{ID: "official_account_id", Label: "Official Account original ID", Type: flow.FieldString, Help: "Required for receiving. Use the account original ID starting with gh_."},
 	}},
 	{ID: "whatsapp", ReceiveWebhook: true, Label: "WhatsApp Business Cloud", SupportsReceive: true, ReceiveSetup: "Subscribe your Meta app to WhatsApp messages and configure its webhook with this callback URL and verify token.", TargetFormat: "international phone number or business-scoped user ID", TargetExample: "+15551234567", ConfigSpec: []flow.FieldSpec{
 		{ID: "access_token", Label: "Access token", Type: flow.FieldString, Required: true, Control: "password"},

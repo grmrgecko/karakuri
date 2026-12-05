@@ -207,3 +207,17 @@ Restart `karakuri-dev.service`, verify active state and localhost:8080.
   without console errors. Temporary flows and connections were removed.
 - The development service restarted and answered HTTP. Live delivery
   through the four external providers was not exercised.
+
+## WeChat, DingTalk and Pushbullet chat verification
+
+- Local fixtures checked the WeChat challenge, encrypted delivery, App ID
+  and original account checks, and customer-service reply payload.
+- DingTalk fixtures checked the authenticated gateway request, mention
+  policy, approved staff IDs, organization isolation and session reply.
+- Pushbullet fixtures checked paged inbox filtering, repeated note IDs,
+  contact account verification and the outbound reply payload.
+- Relevant server tests and the development server build passed.
+  MCP checked masked edits, endpoint discovery and WeChat's signed
+  challenge at the running server. Chromium checked the three settings
+  forms and captured screenshots without console errors. Temporary
+  connections were removed. Live account delivery was not exercised.

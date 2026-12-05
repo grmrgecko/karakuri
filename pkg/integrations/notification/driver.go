@@ -62,6 +62,10 @@ func (d *Driver) Start(ctx context.Context) error {
 	}
 	if state == integrations.StateConnecting {
 		switch d.cfg.Service {
+		case "pushbullet":
+			go d.receivePushbullet(receiverCtx)
+		case "dingding":
+			go d.receiveDingTalk(receiverCtx)
 		case "lark":
 			go d.receiveLark(receiverCtx)
 		case "telegram":

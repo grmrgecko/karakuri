@@ -38,8 +38,15 @@ func (d *Driver) ServeCallback(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if r.Method == http.MethodGet && d.cfg.Service == "whatsapp" {
-		d.verifyWhatsAppCallback(w, r)
+	if r.Method == http.MethodGet {
+		switch d.cfg.Service {
+		case "whatsapp":
+			d.verifyWhatsAppCallback(w, r)
+		case "wechat":
+			d.verifyWeChatCallback(w, r)
+		default:
+			http.NotFound(w, r)
+		}
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -51,7 +58,7 @@ func (d *Driver) ServeCallback(w http.ResponseWriter, r *http.Request) {
 		d.serveTwilioCallback(w, r, nil)
 	case "plivo":
 		d.servePlivoCallback(driverCtx, w, r, nil)
-	case "line", "whatsapp", "viber", "http", "googlechat":
+	case "line", "whatsapp", "viber", "http", "googlechat", "wechat":
 		d.serveChatCallback(driverCtx, w, r)
 	default:
 		http.NotFound(w, r)
@@ -68,10 +75,14 @@ func (d *Driver) hasReceivingEndpoint() bool {
 	return false
 }
 
-// serveChatCallback bounds signed JSON intake and acknowledges dispatch decisions.
+// serveChatCallback bounds signed JSON or XML intake and acknowledges dispatch decisions.
 func (d *Driver) serveChatCallback(driverCtx context.Context, w http.ResponseWriter, r *http.Request) {
 	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || contentType != "application/json" {
+	valid := contentType == "application/json"
+	if d.cfg.Service == "wechat" {
+		valid = contentType == "text/xml" || contentType == "application/xml"
+	}
+	if err != nil || !valid {
 		http.Error(w, "unsupported content type", http.StatusUnsupportedMediaType)
 		return
 	}
@@ -104,6 +115,8 @@ func (d *Driver) serveChatCallback(driverCtx context.Context, w http.ResponseWri
 		err = d.receiveBridgeCallback(ctx, body, r.Header.Get("X-Karakuri-Signature"))
 	case "googlechat":
 		err = d.receiveGoogleChatCallback(ctx, body, r.Header.Get("Authorization"))
+	case "wechat":
+		err = d.receiveWeChatCallback(ctx, r.URL.Query(), body)
 	}
 	switch {
 	case errors.Is(err, errCallbackSignature) && d.cfg.Service == "googlechat":
@@ -117,6 +130,11 @@ func (d *Driver) serveChatCallback(driverCtx context.Context, w http.ResponseWri
 		http.Error(w, "could not process message", http.StatusServiceUnavailable)
 	default:
 		d.receiveStatus(driverCtx, integrations.StateConnected, "")
+		if d.cfg.Service == "wechat" {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write([]byte("success"))
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 	}
 }

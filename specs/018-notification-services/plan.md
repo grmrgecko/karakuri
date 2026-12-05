@@ -239,3 +239,17 @@ error handling after the direct provider migration.
 - HTTP bridges sign text, stable routing fields and a timestamp with HMAC
   SHA-256. The endpoint pins the reply URL. Existing outbound HTTP
   sends retain their subject and message payload.
+
+- WeChat checks the callback signature before using the provider's
+  encrypted-message decoder. It requires the configured App ID and
+  original account ID and replies through the customer service API.
+- DingTalk uses its Stream SDK frame and callback types over a
+  lifecycle-managed WebSocket with bounded messages and a per-app
+  lease. Direct and addressed group text must match configured
+  organization and senders. The reply uses the provider's session
+  route only on the fixed DingTalk host and within its expiry.
+- Pushbullet chat mode polls the authenticated account's Push API
+  by modification watermark and filters by creation time, direct
+  direction, account and saved contact. Each reply verifies the
+  active provider chat user before sending and checks the recipient
+  ID in the response.

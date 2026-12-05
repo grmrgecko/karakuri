@@ -378,3 +378,45 @@ The reply uses the saved endpoint URL, method and headers. Its JSON gives
 the rendered `subject` and `message`, plus the original `sender_id` and
 `reply_to` message ID. A synchronous 200 acknowledgement of an incoming
 message is independent of whether the flow replies later.
+
+
+## WeChat Official Account bot messages
+
+Create a WeChat connection with the Official Account's app ID and app
+secret. For receiving, add its original ID (`gh_...`), server
+verification token and EncodingAESKey. Use the approved contact's
+OpenID for the endpoint and enable **Receive bot messages**.
+
+Save and enable the service. Reopen it to copy the callback path and
+append it to Karakuri's public HTTPS origin. In the Official Account's
+server settings, enter that URL, the verification token and the
+EncodingAESKey. Choose **Safe Mode** for encrypted messages.
+
+The account needs the customer service messaging API permission.
+Reply to the source OpenID within 48 hours of the incoming text.
+WeChat enforces its account-specific sending limits.
+
+## DingTalk app bot messages
+
+Create an internal enterprise app with the robot capability, select
+**Stream Mode**, and publish it. In the DingTalk notification service,
+enter the app's Client ID, app secret and enterprise CorpID. For a
+direct conversation use `user:<employee-id>` as the target. For a
+group use `group:<open-conversation-id>`, add the approved employee
+IDs, and have them mention the bot. Enable **Receive bot messages**.
+
+Replies use the session DingTalk issued for the original message.
+Send the reply before that session expires. Explicit notifications
+from the app robot require the matching proactive message permissions.
+For a custom webhook robot, leave the app fields blank and use the
+robot access token as the endpoint target.
+
+## Pushbullet chat messages
+
+Enter the account's Pushbullet API token and set **Recipient mode** to
+`chat`. Use an existing Pushbullet contact's email address as the
+endpoint target and enable **Receive bot messages**. Karakuri checks
+the account for incoming text notes about every five seconds and
+verifies the contact's account before sending a reply. Add the
+contact in Pushbullet first. The default `device` mode continues to
+send to the named device.

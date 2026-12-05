@@ -122,6 +122,14 @@ func (c Config) Validate() error {
 		if strings.TrimSpace(e.Target) == "" || len(e.Target) > 32768 || e.Target == Mask || strings.ContainsAny(e.Target, "\r\n\x00") {
 			return fmt.Errorf("notification endpoint %q requires a target of 1–32768 bytes", e.ID)
 		}
+		if c.Service == "pushbullet" && c.Credentials["recipient_mode"] == "chat" && pushbulletEmail(e.Target) == "" {
+			return fmt.Errorf("Pushbullet chat endpoints require a bare contact email")
+		}
+		if c.Service == "dingding" && c.Credentials["app_id"] != "" {
+			if _, _, ok := dingTalkTarget(e.Target); !ok {
+				return fmt.Errorf("DingTalk app endpoints require user:employee-id or group:conversation-id")
+			}
+		}
 		if err := validateTarget(c.Service, s.TargetFormat, e.Target); err != nil {
 			return fmt.Errorf("notification endpoint %q: %s", e.ID, err)
 		}
@@ -158,6 +166,13 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 		chat, _ := strconv.ParseInt(target, 10, 64)
 		target = strconv.FormatInt(chat, 10)
 		needsSenders = chat < 0
+	case "dingding":
+		kind, _, ok := dingTalkTarget(target)
+		if !ok || c.Credentials["app_id"] == "" || !chatServiceID.MatchString(c.Credentials["corp_id"]) ||
+			(kind == "user" && len(e.AllowedSenders) != 0) {
+			return "", fmt.Errorf("DingTalk receiving requires a Stream Mode app, organization ID and approved employee or group target")
+		}
+		needsSenders = kind == "group"
 	case "discord":
 		if c.Credentials["auth_type"] == "oauth2" {
 			return "", fmt.Errorf("receiving requires a Discord bot token")
@@ -202,6 +217,17 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 		}
 		needsSenders = true
 		target = e.ID
+	case "pushbullet":
+		target = pushbulletEmail(target)
+		if target == "" || c.Credentials["recipient_mode"] != "chat" || len(e.AllowedSenders) != 0 {
+			return "", fmt.Errorf("Pushbullet receiving requires chat mode and the approved contact email")
+		}
+	case "wechat":
+		if !wechatOpenID.MatchString(target) || !wechatAccountID.MatchString(c.Credentials["official_account_id"]) ||
+			!chatServiceID.MatchString(c.Credentials["token"]) || !wechatAESKey(c.Credentials["encoding_aes_key"]) ||
+			len(e.AllowedSenders) != 0 {
+			return "", fmt.Errorf("WeChat receiving requires the approved OpenID, account original ID, verification token and EncodingAESKey")
+		}
 	case "viber":
 		if !viberUserID.MatchString(target) || len(e.AllowedSenders) != 0 {
 			return "", fmt.Errorf("the endpoint must be the approved Viber user ID")
@@ -272,7 +298,7 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 			valid = larkOpenID.MatchString(raw)
 		case "line":
 			valid = lineUserID.MatchString(raw)
-		case "mattermost", "rocketchat", "http":
+		case "mattermost", "rocketchat", "http", "dingding":
 			valid = chatServiceID.MatchString(raw)
 		}
 		if !valid || senders[id] {
@@ -364,6 +390,12 @@ func validateTarget(service, format, target string) error {
 
 // validateCredentials checks settings used as protocol addresses or options.
 func validateCredentials(c Config) error {
+	if c.Service == "dingding" && ((c.Credentials["app_id"] == "") != (c.Credentials["app_secret"] == "")) {
+		return fmt.Errorf("DingTalk requires both the app Client ID and app secret")
+	}
+	if mode := c.Credentials["recipient_mode"]; c.Service == "pushbullet" && mode != "" && mode != "device" && mode != "chat" {
+		return fmt.Errorf("Pushbullet recipient mode must be device or chat")
+	}
 	if c.Service == "whatsapp" && !metaNumericID.MatchString(c.Credentials["phone_number_id"]) {
 		return fmt.Errorf("WhatsApp requires a numeric business phone number ID")
 	}

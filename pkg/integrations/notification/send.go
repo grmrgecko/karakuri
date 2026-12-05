@@ -133,6 +133,11 @@ func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[st
 			return responseJSONStatus(hc, req, nil, http.StatusOK)
 		}, nil
 	case "dingding":
+		if c["app_id"] != "" {
+			return func(ctx context.Context, subject, message string) error {
+				return sendDingTalkApp(ctx, hc, c, target, oneBody(subject, message))
+			}, nil
+		}
 		sdk := dingtalksdk.InitDingTalkWithSecret(target, c["secret"])
 		return sendFn(func(ctx context.Context, subject, message string) error {
 			return sdk.SendTextMessageWithCtx(ctx, oneBody(subject, message))
@@ -272,6 +277,11 @@ func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[st
 			return err
 		}, nil
 	case "pushbullet":
+		if c["recipient_mode"] == "chat" {
+			return func(ctx context.Context, subject, message string) error {
+				return sendPushbulletContact(ctx, hc, c["api_token"], pushbulletEmail(target), "", subject, message)
+			}, nil
+		}
 		sdk := pushbulletsdk.NewWithClient(c["api_token"], hc)
 		return sendFn(func(ctx context.Context, subject, message string) error {
 			if e := ctx.Err(); e != nil {
