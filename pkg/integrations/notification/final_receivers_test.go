@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -213,10 +214,22 @@ func TestRedditModmailReceive(t *testing.T) {
 		"participant":{},"isRepliable":true,"lastUserUpdate":%q,"lastUnread":null,"subject":"Status",
 		"objIds":[{"id":"m1","key":"messages"},{"id":"m2","key":"messages"}]}`, now.Format(time.RFC3339Nano))
 	peer := "t2_zz"
-	replies := 0
+	replies, refreshes := 0, 0
+	fullPage := false
+	oldest := now
 	hc := &http.Client{Transport: sendTestTransport(func(req *http.Request) (*http.Response, error) {
-		assert.Equal(t, "oauth.reddit.com", req.URL.Host)
 		assert.Equal(t, "Karakuri:notifications:1.0", req.Header.Get("User-Agent"))
+		if req.URL.Path == "/api/v1/access_token" {
+			refreshes++
+			assert.Equal(t, "www.reddit.com", req.URL.Host)
+			require.NoError(t, req.ParseForm())
+			assert.Equal(t, "token", req.Form.Get("refresh_token"))
+			response := telegramFixture(`{"access_token":"access","token_type":"Bearer","expires_in":3600}`)
+			response.Header = http.Header{"Content-Type": {"application/json"}}
+			return response, nil
+		}
+		assert.Equal(t, "oauth.reddit.com", req.URL.Host)
+		assert.Equal(t, "Bearer access", req.Header.Get("Authorization"))
 		switch {
 		case req.Method == http.MethodPost:
 			replies++
@@ -229,6 +242,19 @@ func TestRedditModmailReceive(t *testing.T) {
 		case req.URL.Path == "/api/mod/conversations":
 			assert.Equal(t, "community", req.URL.Query().Get("entity"))
 			assert.Equal(t, "user", req.URL.Query().Get("sort"))
+			if fullPage {
+				listing := map[string]redditConversation{}
+				for i := range 24 {
+					listing[fmt.Sprintf("b%d", i)] = redditConversation{LastUserUpdate: now}
+				}
+				listing["b0"] = redditConversation{LastUserUpdate: oldest}
+				var approved redditConversation
+				require.NoError(t, json.Unmarshal([]byte(conversation), &approved))
+				listing["a1"] = approved
+				body, err := json.Marshal(map[string]any{"conversations": listing})
+				require.NoError(t, err)
+				return telegramFixture(string(body)), nil
+			}
 			return telegramFixture(`{"conversations":{"a1":` + conversation + `}}`), nil
 		default:
 			assert.Equal(t, "/api/mod/conversations/a1", req.URL.Path)
@@ -240,21 +266,106 @@ func TestRedditModmailReceive(t *testing.T) {
 			return telegramFixture(body), nil
 		}
 	})}
-	mark, overflow, err := d.pollRedditModmail(ctx, hc, "moderator", now.Add(-time.Second))
+	client := redditModmailClient(ctx, hc, d.cfg.Credentials)
+	mark, overflow, err := d.pollRedditModmail(ctx, client, "moderator", now.Add(-time.Second))
 	require.NoError(t, err)
 	assert.Equal(t, now, mark)
 	assert.False(t, overflow)
-	_, _, err = d.pollRedditModmail(ctx, hc, "moderator", mark)
+	fullPage = true
+	_, overflow, err = d.pollRedditModmail(ctx, client, "moderator", mark)
 	require.NoError(t, err)
+	assert.True(t, overflow)
+	oldest = mark.Add(-time.Second)
+	_, overflow, err = d.pollRedditModmail(ctx, client, "moderator", mark)
+	require.NoError(t, err)
+	assert.False(t, overflow)
+	assert.Equal(t, 1, refreshes)
 	require.Len(t, *got, 1)
 	assert.Equal(t, "Status", (*got)[0].Subject)
-	thread, err := getRedditModmail(ctx, hc, "a1")
+	thread, err := getRedditModmail(ctx, client, "a1")
 	require.NoError(t, err)
 	origin := thread.Conversation
 	origin.Participant = thread.participant()
-	require.NoError(t, replyRedditModmail(ctx, hc, origin, "Ready"))
+	require.NoError(t, replyRedditModmail(ctx, client, origin, "Ready"))
 	assert.Equal(t, 1, replies)
 	peer = "t2_other"
-	require.ErrorContains(t, replyRedditModmail(ctx, hc, origin, "Ready"), "conversation changed")
+	require.ErrorContains(t, replyRedditModmail(ctx, client, origin, "Ready"), "conversation changed")
 	assert.Equal(t, 1, replies)
+}
+
+// TestTextMagicWatermark seeds from one message and only delivers newer IDs.
+func TestTextMagicWatermark(t *testing.T) {
+	ctx, now := context.Background(), time.Now().UTC()
+	const source, target = "+15551234567", "+15557654321"
+	d := &Driver{id: uuid.New(), ctx: ctx, cfg: Config{
+		Service: "textmagic", Credentials: map[string]string{
+			"user_name": "fixture", "api_key": "key", "source": source, "dedicated_number_id": "123",
+		},
+	}}
+	got := receiverFixture(t, d, Endpoint{ID: "contact", Label: "Contact", Target: target, Receive: true}, now)
+	calls := 0
+	hc := &http.Client{Transport: sendTestTransport(func(req *http.Request) (*http.Response, error) {
+		calls++
+		q := req.URL.Query()
+		assert.Equal(t, "1", q.Get("page"))
+		assert.Equal(t, "id", q.Get("orderBy"))
+		assert.Equal(t, "desc", q.Get("direction"))
+		message := func(id int) string {
+			return fmt.Sprintf(`{"id":%d,"sender":%q,"receiver":%q,"messageTime":%q,"text":"status","avatar":null}`, id, target, source, now.Format(time.RFC3339Nano))
+		}
+		resources := message(900)
+		if calls == 1 {
+			assert.Equal(t, "1", q.Get("limit"))
+		} else {
+			assert.Equal(t, "100", q.Get("limit"))
+			resources = message(901) + "," + resources
+		}
+		response := telegramFixture(fmt.Sprintf(`{"page":1,"pageCount":900,"limit":%s,"resources":[%s]}`, q.Get("limit"), resources))
+		response.Header = http.Header{"Content-Type": {"application/json"}}
+		return response, nil
+	})}
+
+	auth, api := textMagicClient(ctx, hc, d.cfg.Credentials)
+	mark, err := seedTextMagicWatermark(auth, api)
+	require.NoError(t, err)
+	assert.EqualValues(t, 900, mark)
+	next, overflow, err := d.pollTextMagic(auth, api, mark)
+	require.NoError(t, err)
+	assert.EqualValues(t, 901, next)
+	assert.False(t, overflow)
+	assert.Equal(t, 2, calls)
+	require.Len(t, *got, 1)
+	assert.Equal(t, "901", (*got)[0].MessageID)
+}
+
+// TestTeamsKeyRefreshFailure preserves cached keys and throttles lookups for unknown keys.
+func TestTeamsKeyRefreshFailure(t *testing.T) {
+	testKey := &rsa.PublicKey{E: 65537}
+	teamsSigningKeys.Lock()
+	keys, checked, refreshed := teamsSigningKeys.byID, teamsSigningKeys.checked, teamsSigningKeys.refreshed
+	teamsSigningKeys.byID = map[string]*rsa.PublicKey{"known": testKey}
+	teamsSigningKeys.checked = time.Now().Add(-7 * time.Hour)
+	teamsSigningKeys.refreshed = teamsSigningKeys.checked
+	teamsSigningKeys.Unlock()
+	t.Cleanup(func() {
+		teamsSigningKeys.Lock()
+		defer teamsSigningKeys.Unlock()
+		teamsSigningKeys.byID, teamsSigningKeys.checked, teamsSigningKeys.refreshed = keys, checked, refreshed
+	})
+
+	calls := 0
+	hc := &http.Client{Transport: sendTestTransport(func(req *http.Request) (*http.Response, error) {
+		calls++
+		assert.Equal(t, teamsMetadata, req.URL.String())
+		return nil, errors.New("discovery unavailable")
+	})}
+	ctx := context.Background()
+	for range 2 {
+		key, err := teamsKey(ctx, hc, "known")
+		require.NoError(t, err)
+		assert.Same(t, testKey, key)
+	}
+	_, err := teamsKey(ctx, hc, "unknown")
+	require.ErrorIs(t, err, errCallbackSignature)
+	assert.Equal(t, 1, calls)
 }

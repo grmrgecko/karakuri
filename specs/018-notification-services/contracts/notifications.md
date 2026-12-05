@@ -140,8 +140,10 @@ Cloud API request, within 24 hours of the incoming message timestamp.
 ### Textmagic, X, Microsoft Teams, Reddit and Mailgun behavior
 
 Textmagic polls inbound SMS and binds delivery to the approved remote
-number and the account's configured dedicated number. Sending with that
-number requires an exact sender and recipient match in the send preview.
+number and the account's configured dedicated number. Each receiver
+session starts after the newest inbound message found at startup. Sending
+with that number requires an exact sender and recipient match in the send
+preview.
 
 X uses authenticated v2 DM event lookup, requires the expected direct
 conversation or group and allowed sender, and ignores self messages.
@@ -156,6 +158,8 @@ with the exact original conversation and activity IDs.
 Reddit matches the community and participant under a moderator OAuth
 grant. Only public text from the approved participant can dispatch.
 Replies recheck both parties and post as the community to the exact thread.
+Receiving status reports overflow if every conversation on a full result page
+was updated at or after the prior watermark.
 
 Mailgun verifies signed store notifications with the configured signing key
 and route token, then checks the provider's stored MIME against the mailbox

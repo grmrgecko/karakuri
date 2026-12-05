@@ -32,8 +32,9 @@ var (
 	teamsActivityID     = regexp.MustCompile(`^[A-Za-z0-9_:=.-]{1,128}$`)
 	teamsSigningKeys    struct {
 		sync.Mutex
-		byID    map[string]*rsa.PublicKey
-		checked time.Time
+		byID      map[string]*rsa.PublicKey
+		checked   time.Time
+		refreshed time.Time
 	}
 )
 
@@ -104,7 +105,7 @@ func (d *Driver) receiveTeamsCallback(ctx context.Context, body []byte, authoriz
 			if kid == "" || len(kid) > 128 {
 				return nil, errCallbackSignature
 			}
-			return teamsKey(ctx, kid)
+			return teamsKey(ctx, privateClient(ctx), kid)
 		}); err != nil {
 		return errCallbackSignature
 	}
@@ -124,24 +125,29 @@ func verifyTeamsJWT(token, app, serviceURL string, key jwt.Keyfunc) error {
 }
 
 // teamsKey caches the published Microsoft keys endorsed for the Teams channel.
-func teamsKey(ctx context.Context, kid string) (*rsa.PublicKey, error) {
+func teamsKey(ctx context.Context, hc *http.Client, kid string) (*rsa.PublicKey, error) {
 	teamsSigningKeys.Lock()
 	defer teamsSigningKeys.Unlock()
+	// Use cached keys during the refresh interval and retry throttle.
 	key := teamsSigningKeys.byID[kid]
 	age := time.Since(teamsSigningKeys.checked)
-	if key != nil && age < 6*time.Hour {
+	if key != nil && (time.Since(teamsSigningKeys.refreshed) < 6*time.Hour || age < time.Minute) {
 		return key, nil
 	}
 	if age < time.Minute {
 		return nil, errCallbackSignature
 	}
+	// Replace the cache after successful discovery.
 	teamsSigningKeys.checked = time.Now()
-	keys, err := fetchTeamsKeys(ctx, privateClient(ctx))
+	keys, err := fetchTeamsKeys(ctx, hc)
 	if err != nil {
-		clear(teamsSigningKeys.byID)
+		if key != nil {
+			return key, nil
+		}
 		return nil, err
 	}
 	teamsSigningKeys.byID = keys
+	teamsSigningKeys.refreshed = teamsSigningKeys.checked
 	if key = keys[kid]; key == nil {
 		return nil, errCallbackSignature
 	}

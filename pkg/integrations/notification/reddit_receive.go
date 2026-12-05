@@ -17,7 +17,22 @@ import (
 	"golang.org/x/oauth2"
 )
 
-const redditAPI = "https://oauth.reddit.com"
+const (
+	redditAPI             = "https://oauth.reddit.com"
+	redditModmailPageSize = 25
+)
+
+// redditTransport stamps Reddit's required application user agent on every request.
+type redditTransport struct {
+	base http.RoundTripper
+}
+
+// RoundTrip adds Reddit's application user agent to OAuth and API requests.
+func (r redditTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set("User-Agent", "Karakuri:notifications:1.0")
+	return r.base.RoundTrip(req)
+}
 
 var (
 	modmailComponent = regexp.MustCompile(`^[A-Za-z0-9_-]{2,32}$`)
@@ -100,12 +115,18 @@ func redditModmailTarget(target string) (community, user string, valid bool) {
 func redditModmailClient(ctx context.Context, hc *http.Client, credentials map[string]string) *http.Client {
 	cfg := oauth2.Config{ClientID: credentials["client_id"], ClientSecret: credentials["client_secret"],
 		Endpoint: oauth2.Endpoint{TokenURL: "https://www.reddit.com/api/v1/access_token", AuthStyle: oauth2.AuthStyleInHeader}}
-	client := cfg.Client(context.WithValue(ctx, oauth2.HTTPClient, hc), &oauth2.Token{RefreshToken: credentials["modmail_refresh_token"]})
+	base := hc.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	oauthClient := *hc
+	oauthClient.Transport = redditTransport{base: base}
+	client := cfg.Client(context.WithValue(ctx, oauth2.HTTPClient, &oauthClient), &oauth2.Token{RefreshToken: credentials["modmail_refresh_token"]})
 	client.Timeout, client.CheckRedirect = hc.Timeout, hc.CheckRedirect
 	return client
 }
 
-// redditModmailRequest submits a single request with Reddit's application user agent.
+// redditModmailRequest submits a single Modmail API request.
 func redditModmailRequest(ctx context.Context, client *http.Client, path string, form url.Values, out any) error {
 	var req *http.Request
 	var err error
@@ -117,7 +138,6 @@ func redditModmailRequest(ctx context.Context, client *http.Client, path string,
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "Karakuri:notifications:1.0")
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
@@ -191,18 +211,23 @@ func (d *Driver) pollRedditModmail(ctx context.Context, client *http.Client, sel
 		}
 		endpoints[community+"/"+user] = endpoint
 	}
-	query := url.Values{"entity": {strings.Join(communities, ",")}, "limit": {"25"}, "state": {"all"}, "sort": {"user"}}
+	query := url.Values{"entity": {strings.Join(communities, ",")}, "limit": {strconv.Itoa(redditModmailPageSize)}, "state": {"all"}, "sort": {"user"}}
 	var listing struct{ Conversations map[string]redditConversation }
 	if err := redditModmailRequest(ctx, client, "/api/mod/conversations?"+query.Encode(), nil, &listing); err != nil {
 		return mark, false, err
 	}
-	if len(listing.Conversations) > 25 {
+	if len(listing.Conversations) > redditModmailPageSize {
 		return mark, false, fmt.Errorf("invalid Reddit Modmail page")
 	}
 	var recent []redditConversation
 	next := mark
+	fullPageInWindow := len(listing.Conversations) == redditModmailPageSize
 	for id, convo := range listing.Conversations {
-		if convo.LastUserUpdate.Before(mark) || convo.LastUserUpdate.After(time.Now().Add(time.Minute)) {
+		if convo.LastUserUpdate.Before(mark) {
+			fullPageInWindow = false
+			continue
+		}
+		if convo.LastUserUpdate.After(time.Now().Add(time.Minute)) {
 			continue
 		}
 		if convo.LastUserUpdate.After(next) {
@@ -217,7 +242,7 @@ func (d *Driver) pollRedditModmail(ctx context.Context, client *http.Client, sel
 		recent = append(recent, convo)
 	}
 	slices.SortFunc(recent, func(a, b redditConversation) int { return b.LastUserUpdate.Compare(a.LastUserUpdate) })
-	overflow := len(recent) > 8
+	overflow := fullPageInWindow || len(recent) > 8
 	for _, summary := range slices.Backward(recent[:min(8, len(recent))]) {
 		conversation, err := getRedditModmail(ctx, client, summary.ID)
 		if err != nil {

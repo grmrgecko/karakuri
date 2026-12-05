@@ -175,7 +175,10 @@ app setup or a conflict reason as appropriate.
 - **FR-016**: Settings MUST expose sanitized receiving status and
   setup needs, including credentials, consumer conflicts and rate limits.
   Transient receiver failures MUST use bounded recovery. A failed receiver
-  MUST NOT independently block an otherwise valid outbound send.
+  MUST NOT independently block an otherwise valid outbound send. Textmagic
+  MUST start each receiving session after the newest message in the inbox
+  at startup. Reddit Modmail MUST report when the conversation page is full
+  and all entries are at or after the last poll watermark.
 - **FR-017**: The editor MUST offer only eligible services and
   receiving endpoints for Bot message, refresh them when the connection
   changes, and display stale selections as invalid.

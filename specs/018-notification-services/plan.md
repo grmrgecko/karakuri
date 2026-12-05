@@ -274,19 +274,23 @@ error handling after the direct provider migration.
   exact receiving number as the origination identity for replies.
 
 - Textmagic uses the official SDK to verify the dedicated number and
-  poll the incoming inbox by numeric message ID. Verify the outgoing
+  poll the incoming inbox by numeric message ID. Seed the watermark with the
+  newest inbox ID and retry failed startup reads with backoff. Verify the outgoing
   preview resolves to the original receiving and remote numbers.
 - X uses OAuth 1.0a user authentication and v2 direct-message endpoints.
   Match the authenticated account to the direct conversation, or match
   the configured group conversation and approved sender. Preserve
   numeric targets and route replies to the original conversation ID.
 - Teams validates Bot Connector RS256 tokens against Microsoft discovery,
-  Teams-endorsed keys, the bot audience and the signed service URL. Check
+  Teams-endorsed keys, the bot audience and the signed service URL. Keep
+  cached keys when discovery fails and throttle refresh attempts. Check
   tenant, installation and sender before admitting the activity. Use the
   single-tenant bot grant and exact source activity when replying.
 - Reddit polls Modmail through an approved moderator OAuth grant. Match
   the community and stable participant identity, accept public text only,
-  and recheck both parties before replying in the same thread.
+  and recheck both parties before replying in the same thread. Send the
+  application user agent on token refresh and API calls. Report overflow
+  when all entries on a full page are at or after the watermark.
 - Native Mailgun intake verifies the store callback signature and private
   route token, restricts retrieval to Mailgun's storage host and saved
   domain, and checks aligned DKIM, envelope sender and receiving mailbox.

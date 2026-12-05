@@ -51,6 +51,7 @@ func (d *Driver) receiveTextMagic(ctx context.Context) {
 	defer textMagicConsumers.CompareAndDelete(source, d)
 	var verifiedAt time.Time
 	var mark int32
+	seeded := false
 	for ctx.Err() == nil {
 		pollCtx, cancel := context.WithTimeout(contextWithAuth, 12*time.Second)
 		if time.Since(verifiedAt) > time.Minute {
@@ -65,6 +66,20 @@ func (d *Driver) receiveTextMagic(ctx context.Context) {
 				continue
 			}
 			verifiedAt = time.Now()
+		}
+		// Establish the startup watermark before polling for new messages.
+		if !seeded {
+			var err error
+			mark, err = seedTextMagicWatermark(pollCtx, api)
+			if err != nil {
+				cancel()
+				d.receiveStatus(ctx, integrations.StateError, "Could not sync Textmagic incoming messages")
+				if !waitNotification(ctx, 30*time.Second) {
+					return
+				}
+				continue
+			}
+			seeded = true
 		}
 		next, overflow, err := d.pollTextMagic(pollCtx, api, mark)
 		cancel()
@@ -84,6 +99,24 @@ func (d *Driver) receiveTextMagic(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// seedTextMagicWatermark records the newest inbox ID before receiving starts.
+func seedTextMagicWatermark(ctx context.Context, api *textmagic.TextMagicAPIService) (int32, error) {
+	result, _, err := api.GetAllInboundMessages(ctx).Page(1).Limit(1).OrderBy("id").Direction("desc").Execute()
+	if err != nil {
+		return 0, err
+	}
+	if result == nil || len(result.Resources) > 1 {
+		return 0, fmt.Errorf("invalid Textmagic inbox page")
+	}
+	if len(result.Resources) == 0 {
+		return 0, nil
+	}
+	if result.Resources[0].Id <= 0 {
+		return 0, fmt.Errorf("invalid Textmagic inbox message ID")
+	}
+	return result.Resources[0].Id, nil
 }
 
 // pollTextMagic reads newest inbound IDs and advances after dispatching the bounded batch.

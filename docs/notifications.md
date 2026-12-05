@@ -522,8 +522,9 @@ sender when configuring Textmagic routing.
 
 Add the approved remote phone number in E.164 format and enable
 **Receive bot messages**. Karakuri polls the authenticated Textmagic
-inbox. Replies check Textmagic's send preview and fail if it resolves
-a different sender or recipient. Leave the dedicated number fields blank
+inbox for messages received after the receiver starts. Replies check
+Textmagic's send preview and fail if it resolves a different sender or
+recipient. Leave the dedicated number fields blank
 to use the account's existing outbound-only sending preferences.
 [Textmagic API](https://docs.textmagic.com/).
 
