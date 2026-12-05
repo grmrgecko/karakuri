@@ -50,7 +50,7 @@ A provider send takes the single resolved target directly. Karakuri uses
 provider SDKs and implements the provider HTTP or socket operations it needs.
 FCM must use explicit inline credentials and inspect rejected-token responses;
 Lark must not create a hidden heartbeat; SMTP uses a cancellable connection.
-LINE Notify and the WhatsApp stub appear unavailable with reasons.
+LINE Notify appears unavailable because the provider retired it. WhatsApp uses the Business Cloud API with explicit business phone credentials.
 
 A send acquires a cancellable four-slot lease. Its worker retains that lease until
 the underlying operation ends, even if the caller's deadline has already expired.
@@ -91,8 +91,13 @@ claim delivery to every external service.
 
 ## Two-way notification architecture
 
-Telegram, Discord, Twilio SMS, Slack, Matrix, Mattermost and Rocket.Chat implement these contracts. Other provider
-transports and companion setups remain in the rollout.
+Telegram, Discord, Twilio SMS, Slack, Matrix, Mattermost, Rocket.Chat, LINE
+and WhatsApp Business Cloud implement these contracts. Other provider
+transports and companion setups remain in the rollout. LINE and WhatsApp
+share bounded signed JSON intake on the connection-scoped callback route.
+LINE resolves the destination from the channel token using its SDK. WhatsApp
+checks the configured business account and phone number IDs and uses
+`github.com/wapikit/wapi.go` for signature verification and text sends. Reply origins enforce the provider's reply window.
 
 ### Implement each provider in Karakuri
 

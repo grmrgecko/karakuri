@@ -63,7 +63,7 @@ var services = []Service{
 		{ID: "app_secret", Label: "App secret", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
 	{ID: "lark-webhook", Label: "Lark webhook", TargetFormat: "http(s) webhook URL", TargetExample: "https://open.larksuite.com/open-apis/bot/v2/hook/token", Unavailable: "", ConfigSpec: []flow.FieldSpec{}},
-	{ID: "line", Label: "LINE Messaging API", TargetFormat: "user, group or room ID", TargetExample: "U12345", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "line", SupportsReceive: true, ReceiveSenders: "Comma-separated LINE user IDs. Required for group and room endpoints.", ReceiveSetup: "Set this connection’s callback URL as the Messaging API channel webhook.", Label: "LINE Messaging API", TargetFormat: "user, group or room ID", TargetExample: "U0123456789abcdef0123456789abcdef", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "channel_secret", Label: "Channel secret", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "channel_access_token", Label: "Channel access token", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
@@ -190,7 +190,13 @@ var services = []Service{
 		{ID: "token", Label: "Token", Type: flow.FieldString, Required: false, Control: "password"},
 		{ID: "encoding_aes_key", Label: "Encoding AES key", Type: flow.FieldString, Required: false, Control: "password"},
 	}},
-	{ID: "whatsapp", Label: "WhatsApp", TargetFormat: "contact", TargetExample: "15551234567", Unavailable: "WhatsApp Business Cloud delivery is unavailable.", ConfigSpec: []flow.FieldSpec{}},
+	{ID: "whatsapp", Label: "WhatsApp Business Cloud", SupportsReceive: true, ReceiveSetup: "Subscribe your Meta app to WhatsApp messages and configure its webhook with this callback URL and verify token.", TargetFormat: "international phone number or business-scoped user ID", TargetExample: "+15551234567", ConfigSpec: []flow.FieldSpec{
+		{ID: "access_token", Label: "Access token", Type: flow.FieldString, Required: true, Control: "password"},
+		{ID: "phone_number_id", Label: "Business phone number ID", Type: flow.FieldString, Required: true},
+		{ID: "business_account_id", Label: "WhatsApp business account ID", Type: flow.FieldString, Help: "Required to receive messages."},
+		{ID: "app_secret", Label: "Meta app secret", Type: flow.FieldString, Control: "password", Help: "Required to receive messages."},
+		{ID: "verify_token", Label: "Webhook verify token", Type: flow.FieldString, Control: "password", Help: "Set the same secret in Karakuri and the Meta webhook configuration."},
+	}},
 }
 
 // Services returns the stable settings catalog without credentials.

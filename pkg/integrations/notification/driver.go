@@ -24,6 +24,7 @@ type Driver struct {
 	cancel      context.CancelFunc
 	publish     func(integrations.Status)
 	subscribers map[*subscription]struct{}
+	lineAccount string
 }
 
 // New validates settings without contacting a provider or allocating clients.

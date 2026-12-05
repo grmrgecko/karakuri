@@ -72,6 +72,7 @@ func newRouter(log *zap.Logger) nethttp.Handler {
 	// token is the credential. Armed webhook nodes register tokens on the
 	// engine's webhook registry.
 	mountWebhooks(r, engine.Webhooks())
+	r.Get(notification.CallbackPath+"{connectionID}", notificationIngress)
 	r.Post(notification.CallbackPath+"{connectionID}", notificationIngress)
 
 	// Dashboard widget uploads, served by upload ID to whoever may view the

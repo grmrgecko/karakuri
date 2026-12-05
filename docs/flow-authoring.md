@@ -1078,7 +1078,7 @@ change the shared database.
 
 ## Receiving bot messages
 
-Use **Bot message** to start a deployed flow from an approved chat conversation or Twilio SMS sender.
+Use **Bot message** to start a deployed flow from an approved chat conversation or SMS sender.
 Connect **Reply to bot message** after any processing steps to respond to
 the original conversation. See [notification services](notifications.md#telegram-bot-messages).
 

@@ -191,6 +191,21 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 			return "", fmt.Errorf("receiving requires a Rocket.Chat room ID and account user ID")
 		}
 		needsSenders = true
+	case "line":
+		if !lineConversationID.MatchString(target) {
+			return "", fmt.Errorf("receiving requires a LINE user, group or room ID")
+		}
+		needsSenders = !strings.HasPrefix(target, "U")
+	case "whatsapp":
+		if !metaNumericID.MatchString(c.Credentials["business_account_id"]) ||
+			c.Credentials["app_secret"] == "" || len(c.Credentials["verify_token"]) < 16 ||
+			len(c.Credentials["verify_token"]) > 256 || strings.ContainsAny(c.Credentials["verify_token"], "\r\n\x00") {
+			return "", fmt.Errorf("receiving requires a WhatsApp business account ID, app secret and verify token of 16–256 bytes")
+		}
+		if len(e.AllowedSenders) != 0 {
+			return "", fmt.Errorf("the endpoint is the approved WhatsApp sender")
+		}
+		target = whatsappRecipient(target)
 	case "twilio":
 		if !e164.MatchString(target) || !e164.MatchString(c.Credentials["from_phone_number"]) ||
 			target == c.Credentials["from_phone_number"] || !twilioAccountID.MatchString(c.Credentials["account_sid"]) {
@@ -223,6 +238,8 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 			valid = slackUserID.MatchString(raw)
 		case "matrix":
 			valid = matrixUserID(raw)
+		case "line":
+			valid = lineUserID.MatchString(raw)
 		case "mattermost", "rocketchat":
 			valid = chatServiceID.MatchString(raw)
 		}
@@ -259,6 +276,10 @@ func validateTarget(service, format, target string) error {
 	case service == "dashboard":
 		if !dashboardRef.MatchString(target) {
 			return fmt.Errorf("target must be a dashboard ID or slug")
+		}
+	case service == "whatsapp":
+		if whatsappRecipient(target) == "" {
+			return fmt.Errorf("target must be an international phone number or WhatsApp business-scoped user ID")
 		}
 	case service == "telegram":
 		n, err := strconv.ParseInt(target, 10, 64)
@@ -311,6 +332,9 @@ func validateTarget(service, format, target string) error {
 
 // validateCredentials checks settings used as protocol addresses or options.
 func validateCredentials(c Config) error {
+	if c.Service == "whatsapp" && !metaNumericID.MatchString(c.Credentials["phone_number_id"]) {
+		return fmt.Errorf("WhatsApp requires a numeric business phone number ID")
+	}
 	for _, k := range []string{"server_url", "homeserver"} {
 		if v := c.Credentials[k]; v != "" && validateTarget("http", "http(s)", v) != nil {
 			return fmt.Errorf("notification %s must be an http(s) URL", k)

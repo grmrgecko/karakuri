@@ -15,9 +15,6 @@ import (
 	twilio "github.com/kevinburke/twilio-go"
 )
 
-// CallbackPath prefixes the connection-scoped notification webhook.
-const CallbackPath = "/api/notification_ingress/"
-
 var (
 	twilioAccountID       = regexp.MustCompile(`^AC[0-9a-fA-F]{32}$`)
 	activeTwilioCallbacks = make(chan struct{}, 8)
@@ -33,15 +30,6 @@ func twilioCallbackValid(raw string) bool {
 	}
 	id, err := uuid.Parse(strings.TrimPrefix(u.Path, CallbackPath))
 	return err == nil && u.Path == CallbackPath+id.String()
-}
-
-// ServeCallback accepts a provider-authenticated callback for the running connection.
-func (d *Driver) ServeCallback(w http.ResponseWriter, r *http.Request) {
-	if d.cfg.Service != "twilio" {
-		http.NotFound(w, r)
-		return
-	}
-	d.serveTwilioCallback(w, r, nil)
 }
 
 // serveTwilioCallback authenticates the configured URL and acknowledges receipt.
@@ -98,16 +86,6 @@ func (d *Driver) serveTwilioCallback(w http.ResponseWriter, r *http.Request, hc 
 	d.receiveStatus(driverCtx, integrations.StateConnected, "")
 	w.Header().Set("Content-Type", "application/xml")
 	_, _ = w.Write([]byte("<Response/>"))
-}
-
-// hasReceivingEndpoint reports whether the immutable config opts into receiving.
-func (d *Driver) hasReceivingEndpoint() bool {
-	for _, endpoint := range d.cfg.Endpoints {
-		if endpoint.Receive {
-			return true
-		}
-	}
-	return false
 }
 
 // dispatchTwilio uses the signed routing fields and obtains the provider timestamp.

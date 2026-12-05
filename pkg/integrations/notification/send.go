@@ -456,7 +456,9 @@ func newProviderSend(ctx context.Context, hc *http.Client, kind string, c map[st
 	case "wechat":
 		return newWeChatHTTPNotifier(ctx, hc, c, target)
 	case "whatsapp":
-		return nil, errors.New("WhatsApp delivery is unavailable")
+		return func(ctx context.Context, subject, message string) error {
+			return sendWhatsApp(hc, c, whatsappRecipient(target), "", oneBody(subject, message))
+		}, nil
 	default:
 		return nil, fmt.Errorf("unknown notification service %q", kind)
 	}

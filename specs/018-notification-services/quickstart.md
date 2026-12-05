@@ -169,3 +169,26 @@ Restart `karakuri-dev.service`, verify active state and localhost:8080.
   removed, and no test flows were saved.
 - Provider checks used local fixtures. Live Mattermost and Rocket.Chat
   account delivery remains unverified.
+
+## LINE and WhatsApp Business Cloud verification
+
+- LINE fixtures verified webhook signatures, bot destination scope,
+  conversation and sender matching, redelivery deduplication and the
+  native SDK reply request with the originating token.
+- WhatsApp fixtures verified the subscription challenge, webhook
+  signatures, business account and phone number scope, direct contact
+  matching, deduplication, origin expiry and exact reply requests for a
+  phone number and a business-scoped user ID.
+- MCP verified masked settings round trips and trigger samples for both
+  providers. A signed WhatsApp callback started one deployed flow, and
+  replaying it added no run. Both temporary connections and the temporary
+  flow were deleted.
+- Chromium verified provider-specific credential and receiving controls,
+  each saved connection's callback path, and the WhatsApp status after
+  delivery. It captured screenshots and reported no console errors.
+  Live LINE and WhatsApp account delivery remains unverified.
+- The server build and the full server and frontend test targets passed.
+  The server suite passed after rerunning the MQTT node package, whose
+  test broker connection timed out during earlier runs. The development
+  service was restarted and answered HTTP requests on its configured
+  listener.

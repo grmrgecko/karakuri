@@ -116,3 +116,23 @@ The poll examines up to five history pages of up to 50 messages per room.
 Rocket.Chat may apply a lower response page size. Overflow drops older
 entries and is reported. Each reply verifies that the exact room is still
 unencrypted and sends using the originating room ID and thread root.
+
+
+### LINE and WhatsApp provider behavior
+
+Both providers accept bounded JSON POSTs at
+`/api/notification_ingress/{id}`. LINE verifies the original body against
+`X-Line-Signature` and checks `destination` against the channel token's
+bot user ID. Only active text events from an approved user or approved
+group or room and sender are eligible. The webhook event ID deduplicates
+redeliveries. Replies use the one-time token and expire one minute
+after intake.
+
+WhatsApp answers the GET verification challenge using the configured
+verify token. POSTs require a valid `X-Hub-Signature-256` over the original
+body. Entries must match the business account and phone number IDs.
+Approved direct text contacts match the business-scoped sender ID, its
+parent ID, or the normalized phone number, in that order. The phone number
+ID and message ID deduplicate delivery. Replies address the matched sender
+from the original business phone number, with the source message ID in the
+Cloud API request, within 24 hours of the incoming message timestamp.

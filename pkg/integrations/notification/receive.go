@@ -32,6 +32,7 @@ type Origin struct {
 	threadID    int
 	directTopic int
 	reply       sendFn
+	expiresAt   time.Time
 }
 
 // ConnectionID identifies the connection whose access must be checked before replying.
@@ -44,6 +45,14 @@ func (o *Origin) Reply(ctx context.Context, d *Driver, subject, message string) 
 	}
 	if err := validateMessage(subject, message); err != nil {
 		return err
+	}
+	if !o.expiresAt.IsZero() {
+		if !time.Now().Before(o.expiresAt) {
+			return fmt.Errorf("notification reply window expired")
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, o.expiresAt)
+		defer cancel()
 	}
 	if o.reply != nil {
 		return d.send(ctx, o.reply, subject, message)

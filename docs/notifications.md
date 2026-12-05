@@ -11,12 +11,10 @@ Firebase Cloud Messaging, Google Chat, HTTP webhook, Lark custom app, Lark
 webhook, LINE Messaging API, SMTP mail, Mailgun, Mailtrap, Matrix, Mattermost,
 Microsoft Teams, PagerDuty, Plivo SMS, Pushbullet, Pushbullet SMS, Pushover,
 Reddit, Rocket.Chat, SendGrid, Slack, Syslog, Telegram, TextMagic, Twilio SMS,
-Twitter / X, Viber, Web Push, and WeChat.
+Twitter / X, Viber, Web Push, WeChat, and WhatsApp Business Cloud.
 
 LINE Notify is listed as unavailable because LINE ended the service on March
-31, 2025. Use LINE Messaging API instead. WhatsApp is listed as unavailable
-because WhatsApp Business Cloud delivery has not been added yet.
-Only available providers can be saved.
+31, 2025. Use LINE Messaging API instead.
 
 ## Karakuri dashboard
 
@@ -245,3 +243,48 @@ Receiving requires Rocket.Chat 8.9 or later. Karakuri checks room history
 about every five seconds and includes messages in threads. Replies use the
 original room and thread. A burst that exceeds the history batch limit
 may skip older messages and appears as a receiving error in Settings.
+
+
+## LINE bot messages
+
+Create or edit a LINE Messaging API service with the channel secret and
+channel access token. Set the endpoint target to the LINE user, group, or
+room ID and enable **Receive bot messages**. For groups and rooms, enter
+the LINE user IDs permitted to start flows. A direct endpoint approves
+the user ID in its target. The LINE Developers Console shows your own ID
+under Basic settings. LINE includes other user and conversation IDs in
+webhook events. See [LINE user IDs](https://developers.line.biz/en/docs/messaging-api/getting-user-ids/)
+and [LINE group chats](https://developers.line.biz/en/docs/messaging-api/group-chats).
+
+Save the enabled service, reopen its settings, and copy the callback path.
+Append it to Karakuri's public HTTPS origin. In the LINE Developers Console,
+set that URL as the channel webhook, verify it, and turn on webhook delivery.
+Enable group chats for the channel if the bot will join a group or room.
+
+Deploy the flow and send a text message in the approved conversation.
+Use **Reply to bot message** once, within a minute of the callback. LINE
+provides a single reply token for that message, so avoid fanning it out to
+several reply nodes. **Send notification** uses LINE's push API.
+
+## WhatsApp Business Cloud bot messages
+
+Create a WhatsApp Business Cloud service with your access token and
+business phone number ID from Meta. An endpoint target is an approved
+contact's international phone number or WhatsApp business-scoped user ID.
+Enable **Receive bot messages** on each contact that may start flows.
+When an incoming message includes multiple approved identities, the scoped
+user ID takes precedence over its parent scoped ID and phone number.
+
+For receiving, add the WhatsApp business account ID, Meta app secret,
+and a secret webhook verify token of 16 to 256 bytes. Save the enabled
+service and reopen it to find its callback path. Append that path to
+Karakuri's public HTTPS origin. Configure that URL and the same verify
+token in the Meta app's WhatsApp webhook settings. Subscribe the app to
+the business account's `messages` webhook field.
+
+Deploy the flow and send a direct text message to the configured business
+number. **Reply to bot message** answers the original text through that
+number. Send the reply within the 24-hour customer service window. **Send
+notification** also sends free-form text and requires an open customer
+service window. Template messages and group chats require other capabilities
+from WhatsApp.
