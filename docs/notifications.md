@@ -470,6 +470,21 @@ sender's domain that covers the source and recipient headers, Message-ID
 and the content headers present. Use the mailbox directly in the To field.
 [SendGrid webhook security](https://www.twilio.com/docs/sendgrid/for-developers/parsing-email/securing-your-parse-webhooks).
 
+### Mailgun store route
+
+Use an incoming Mailgun domain and set **Sender address** to the receiving
+mailbox. Enter the account's **Mailgun webhook signing key** and a private
+**Receive secret** of 32–128 letters, digits, underscores or hyphens. Create
+a route that matches the mailbox and uses `store(notify="...")`. Use this
+connection's public HTTPS callback URL with `?token=<receive-secret>`
+appended. Give the Mailgun API key permission to retrieve stored messages.
+
+Karakuri fetches the original message from Mailgun and accepts text with
+an aligned DKIM signature covering the sender, recipient and message
+headers. Replies use the Mailgun sender and original thread headers.
+Leave the signing key blank when using a signed email relay.
+[Mailgun storage and retrieval](https://documentation.mailgun.com/docs/mailgun/user-manual/receive-forward-store/storing-and-retrieving-messages).
+
 ### Amazon SES receipt rule
 
 Add an SES receipt rule for the receiving mailbox, with spam and virus
@@ -496,3 +511,72 @@ queue policy to the configured topic and grant the Karakuri credentials
 permission to receive and delete queue messages. Enter the topic ARN and
 queue URL in Karakuri and enable **Receive bot messages**. Replies use the
 origination number that received the message.
+
+## Textmagic SMS bot messages
+
+Create a two-way dedicated SMS number and get its numeric resource ID
+from the Textmagic API. Enter your Textmagic username and API key, then
+set **Dedicated sending number** to that number in E.164 format and enter
+its **Dedicated number ID**. Set the same number as the account's default
+sender when configuring Textmagic routing.
+
+Add the approved remote phone number in E.164 format and enable
+**Receive bot messages**. Karakuri polls the authenticated Textmagic
+inbox. Replies check Textmagic's send preview and fail if it resolves
+a different sender or recipient. Leave the dedicated number fields blank
+to use the account's existing outbound-only sending preferences.
+[Textmagic API](https://docs.textmagic.com/).
+
+## X direct messages
+
+Use an X app with user authentication and approved read, write and Direct
+Message access. Enter the OAuth 1.0a consumer key and secret and the user
+access token and secret. Use a numeric X user ID for a direct endpoint or
+`group:<conversation-id>` for a group. A receiving group requires the
+numeric IDs of approved senders. For direct messages, the endpoint user is
+the approved sender.
+
+Enable **Receive bot messages** to poll X API v2 DM events. The reply uses
+the original conversation ID. This mode covers DMs available through the
+v2 DM API. End-to-end encrypted XChat messages require separate provider support.
+[X Direct Message API](https://docs.x.com/x-api/direct-messages/lookup/introduction).
+
+## Microsoft Teams bot messages
+
+Register a single-tenant bot in Microsoft's public cloud and enable its
+Teams channel. Install the bot in the Teams conversations you want to use.
+Enter the bot application ID, application secret, Microsoft Entra tenant ID
+and Bot Connector service URL. Use the exact `serviceUrl` sent in Teams
+activities for that bot. Save the connection and set its public HTTPS callback
+URL as the bot's messaging endpoint in Azure.
+
+Use the installed conversation ID as the endpoint target. For a channel,
+use the conversation ID without the `;messageid=...` suffix. Add approved
+senders' Entra object IDs and enable **Receive bot messages**. In a group
+or channel, senders must mention the bot. Replies preserve the conversation
+and source activity. To use an existing Teams channel webhook, leave the
+bot fields blank and use the webhook URL as the endpoint target.
+[Microsoft Teams bot connectivity](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/agent-connectivity).
+
+## Reddit Modmail bot messages
+
+Use a Reddit-approved OAuth app and obtain a refresh token for a moderator
+with access to the community's Modmail. Request the `identity` and
+`modmail` scopes. Enter the app credentials and **Moderator refresh token**.
+Use an endpoint in the form `modmail:community/username`, without the
+`r/` or `u/` prefixes, and enable **Receive bot messages**.
+
+Karakuri polls public messages from the approved participant. Replies post
+as the community in the originating Modmail thread. This mode covers
+community Modmail. Personal Reddit Chat requires a provider API for that
+conversation type. Existing username and password settings remain available
+for legacy private-message connections subject to Reddit's API access.
+[Reddit Modmail API](https://www.reddit.com/dev/api/#GET_api_mod_conversations).
+
+## One-way services
+
+Bark, Firebase Cloud Messaging, Lark custom webhooks, PagerDuty, Pushbullet
+SMS, Pushover, Syslog, Web Push and dashboard alerts send one-way through the
+notification nodes. For Lark receiving, use a Lark custom app. For dashboard
+input, use dashboard actions. For custom apps and services that can
+authenticate and accept their own replies, use the signed HTTP bridge.

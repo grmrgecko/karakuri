@@ -66,6 +66,12 @@ func (d *Driver) Start(ctx context.Context) error {
 			if d.cfg.Credentials["receive_queue_url"] != "" {
 				go d.receiveAWSQueue(receiverCtx)
 			}
+		case "reddit":
+			go d.receiveRedditModmail(receiverCtx)
+		case "twitter":
+			go d.receiveXDM(receiverCtx)
+		case "textmagic":
+			go d.receiveTextMagic(receiverCtx)
 		case "pushbullet":
 			go d.receivePushbullet(receiverCtx)
 		case "dingding":

@@ -24,8 +24,6 @@ import (
 	"github.com/bwmarrin/discordgo"
 	"github.com/caarlos0/go-reddit/v3/reddit"
 	pushbulletsdk "github.com/cschomburg/go-pushbullet"
-	"github.com/dghubble/oauth1"
-	twittersdk "github.com/drswork/go-twitter/twitter"
 	telegram "github.com/go-telegram/bot"
 	telegrammodels "github.com/go-telegram/bot/models"
 	"github.com/jordan-wright/email"
@@ -35,7 +33,6 @@ import (
 	"github.com/plivo/plivo-go/v7"
 	sendgridmail "github.com/sendgrid/sendgrid-go/helpers/mail"
 	"github.com/slack-go/slack"
-	textmagic "github.com/textmagic/textmagic-rest-go-v2/v3"
 	"google.golang.org/api/chat/v1"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -275,6 +272,11 @@ func newProviderSendWithHeaders(ctx context.Context, hc *http.Client, kind strin
 	case "mattermost":
 		return newMattermostHTTPNotifier(ctx, hc, c, target)
 	case "msteams":
+		if c["app_id"] != "" {
+			return func(ctx context.Context, subject, message string) error {
+				return sendTeamsActivity(ctx, hc, c, target, "", oneBody(subject, message))
+			}, nil
+		}
 		client := teams.NewTeamsClient().SetHTTPClient(hc)
 		return func(ctx context.Context, subject, message string) error {
 			card, err := adaptivecard.NewSimpleMessage(message, subject, c["wrap_text"] != "false")
@@ -343,6 +345,11 @@ func newProviderSendWithHeaders(ctx context.Context, hc *http.Client, kind strin
 	case "pushover":
 		return newPushoverHTTPNotifier(hc, c["app_token"], target), nil
 	case "reddit":
+		if c["modmail_refresh_token"] != "" {
+			return func(ctx context.Context, subject, message string) error {
+				return sendRedditModmail(ctx, redditModmailClient(ctx, hc, c), target, subject, message)
+			}, nil
+		}
 		client, err := reddit.NewClient(reddit.Credentials{
 			ID: c["client_id"], Secret: c["client_secret"], Username: c["user_name"], Password: c["password"],
 		}, reddit.WithHTTPClient(hc), reddit.WithUserAgent("Karakuri:notifications:1.0"))
@@ -403,18 +410,8 @@ func newProviderSendWithHeaders(ctx context.Context, hc *http.Client, kind strin
 			return err
 		}, nil
 	case "textmagic":
-		config := textmagic.NewConfiguration()
-		config.HTTPClient = hc
-		client := textmagic.NewAPIClient(config)
 		return func(ctx context.Context, subject, message string) error {
-			auth := context.WithValue(ctx, textmagic.ContextBasicAuth, textmagic.BasicAuth{
-				UserName: c["user_name"], Password: c["api_key"],
-			})
-			text := subject + "\n" + message
-			_, _, err := client.TextMagicAPI.SendMessage(auth).SendMessageInputObject(textmagic.SendMessageRequest{
-				Text: &text, Phones: &target,
-			}).Execute()
-			return err
+			return sendTextMagic(ctx, hc, c, target, subject+"\n"+message)
 		}, nil
 	case "twilio":
 		sdk := twiliosdk.NewClient(c["account_sid"], c["auth_token"], hc)
@@ -423,24 +420,10 @@ func newProviderSendWithHeaders(ctx context.Context, hc *http.Client, kind strin
 			return e
 		}), nil
 	case "twitter":
-		cfg := oauth1.NewConfig(c["consumer_key"], c["consumer_secret"])
-		tok := oauth1.NewToken(c["access_token"], c["access_token_secret"])
-		client := cfg.Client(context.WithValue(ctx, oauth1.HTTPClient, hc), tok)
-		client.Timeout = hc.Timeout
-		client.CheckRedirect = hc.CheckRedirect
-		sdk := twittersdk.NewClient(client)
-		return sendFn(func(ctx context.Context, subject, message string) error {
-			if e := ctx.Err(); e != nil {
-				return e
-			}
-			_, _, e := sdk.DirectMessages.EventsNew(&twittersdk.DirectMessageEventsNewParams{Event: &twittersdk.DirectMessageEvent{
-				Type: "message_create", Message: &twittersdk.DirectMessageEventMessage{
-					Target: &twittersdk.DirectMessageTarget{RecipientID: target},
-					Data:   &twittersdk.DirectMessageData{Text: oneBody(subject, message)},
-				},
-			}})
-			return e
-		}), nil
+		id, group, _ := xDMTarget(target)
+		return func(ctx context.Context, subject, message string) error {
+			return sendXDM(ctx, xDMClient(ctx, hc, c), id, !group, oneBody(subject, message))
+		}, nil
 	case "viber":
 		return newViberHTTPNotifier(hc, c, target), nil
 	case "webpush":

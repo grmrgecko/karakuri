@@ -19,6 +19,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -143,6 +144,64 @@ func TestSendGridParseAuthentication(t *testing.T) {
 	assert.True(t, verifiedMailDomain(signed.Bytes(), "person@example.test", lookup))
 	assert.False(t, verifiedMailDomain(signed.Bytes(), "person@stranger.test", lookup))
 	assert.False(t, verifiedMailDomain(bytes.ReplaceAll(signed.Bytes(), []byte("Check status."), []byte("Other command.")), "person@example.test", lookup))
+}
+
+// TestMailgunReceive uses storage credentials and rejects an altered message or route.
+func TestMailgunReceive(t *testing.T) {
+	ctx, now := context.Background(), time.Now().UTC()
+	secret := strings.Repeat("q", 32)
+	const signingKey = "fixture-signing-key"
+	const storedURL = "https://storage-us-west1.api.mailgun.net/v3/domains/example.test/messages/BAABA"
+	d := &Driver{id: uuid.New(), ctx: ctx, cfg: Config{
+		Service: "mailgun", Credentials: map[string]string{"domain": "example.test", "api_key": "fixture",
+			"sender_address": "bot@example.test", "receive_secret": secret, "receive_signing_key": signingKey},
+	}}
+	got := receiverFixture(t, d, Endpoint{ID: "person", Label: "Person", Target: "person@example.test", Receive: true}, now)
+	timestamp, token := strconv.FormatInt(now.Unix(), 10), strings.Repeat("t", 50)
+	form := url.Values{"timestamp": {timestamp}, "token": {token}, "domain": {"example.test"}, "recipient": {"bot@example.test"},
+		"message-url": {storedURL}, "signature": {hex.EncodeToString(chatCallbackMAC(signingKey, []byte(timestamp+token)))}}
+	query := url.Values{"token": {secret}}
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	var signed bytes.Buffer
+	require.NoError(t, dkim.Sign(&signed, strings.NewReader(fixtureEmail), &dkim.SignOptions{
+		Domain: "example.test", Selector: "s1", Signer: private,
+		HeaderKeys: []string{"From", "To", "Message-ID", "Subject", "Content-Type"},
+	}))
+	lookup := func(domain string) ([]string, error) {
+		assert.Equal(t, "s1._domainkey.example.test", domain)
+		return []string{"v=DKIM1; k=ed25519; p=" + base64.StdEncoding.EncodeToString(public)}, nil
+	}
+	mime, recipient, fetches := signed.String(), "bot@example.test", 0
+	client := &http.Client{Transport: sendTestTransport(func(req *http.Request) (*http.Response, error) {
+		fetches++
+		assert.Equal(t, storedURL, req.URL.String())
+		assert.Equal(t, "message/rfc2822", req.Header.Get("Accept"))
+		user, password, ok := req.BasicAuth()
+		assert.True(t, ok)
+		assert.Equal(t, "api", user)
+		assert.Equal(t, "fixture", password)
+		return telegramFixture(fmt.Sprintf(`{"recipient":%q,"sender":"person@example.test","body-mime":%q}`, recipient, mime)), nil
+	})}
+	deliver := func() error { return d.receiveMailgun(ctx, client, query, "", []byte(form.Encode()), lookup) }
+	query.Set("token", "wrong")
+	require.ErrorIs(t, deliver(), errCallbackSignature)
+	query.Set("token", secret)
+	form.Set("message-url", "https://attacker.example.test/v3/domains/example.test/messages/BAABA")
+	require.ErrorIs(t, deliver(), errCallbackPayload)
+	assert.Zero(t, fetches)
+	form.Set("message-url", storedURL)
+	recipient = "other@example.test"
+	require.NoError(t, deliver())
+	recipient = "bot@example.test"
+	mime = strings.Replace(mime, "Check status.", "Other command.", 1)
+	require.NoError(t, deliver())
+	require.Empty(t, *got)
+	mime = signed.String()
+	require.NoError(t, deliver())
+	require.NoError(t, deliver())
+	require.Len(t, *got, 1)
+	assert.Equal(t, "Check status.\r\n", (*got)[0].Text)
 }
 
 // TestAWSSignedQueueDelivery checks the topic signature, receiving number and exact SMS reply.

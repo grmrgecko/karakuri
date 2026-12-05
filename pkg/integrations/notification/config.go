@@ -122,6 +122,14 @@ func (c Config) Validate() error {
 		if strings.TrimSpace(e.Target) == "" || len(e.Target) > 32768 || e.Target == Mask || strings.ContainsAny(e.Target, "\r\n\x00") {
 			return fmt.Errorf("notification endpoint %q requires a target of 1–32768 bytes", e.ID)
 		}
+		if c.Service == "reddit" && c.Credentials["modmail_refresh_token"] != "" {
+			if _, _, ok := redditModmailTarget(e.Target); !ok {
+				return fmt.Errorf("Reddit Modmail endpoints require modmail:community/username")
+			}
+		}
+		if c.Service == "textmagic" && c.Credentials["source"] != "" && (!e164.MatchString(c.Credentials["source"]) || !e164.MatchString(e.Target)) {
+			return fmt.Errorf("Textmagic dedicated-number sends require E.164 numbers")
+		}
 		if c.Service == "pushbullet" && c.Credentials["recipient_mode"] == "chat" && pushbulletEmail(e.Target) == "" {
 			return fmt.Errorf("Pushbullet chat endpoints require a bare contact email")
 		}
@@ -133,6 +141,10 @@ func (c Config) Validate() error {
 		if c.Service == "amazonsns" && c.Credentials["recipient_mode"] == "sms" {
 			if !e164.MatchString(e.Target) {
 				return fmt.Errorf("AWS SMS endpoints require E.164 phone numbers")
+			}
+		} else if c.Service == "msteams" && c.Credentials["app_id"] != "" {
+			if !teamsConversationID.MatchString(e.Target) {
+				return fmt.Errorf("Teams bot endpoints require installed conversation IDs")
 			}
 		} else if err := validateTarget(c.Service, s.TargetFormat, e.Target); err != nil {
 			return fmt.Errorf("notification endpoint %q: %s", e.ID, err)
@@ -218,6 +230,9 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 		if c.Service == "sendgrid" && c.Credentials["receive_public_key"] != "" {
 			authenticated = sendGridReceiveKey(c.Credentials["receive_public_key"]) != nil
 		}
+		if c.Service == "mailgun" && c.Credentials["receive_signing_key"] != "" {
+			authenticated = len(secret) >= 32 && chatServiceID.MatchString(secret) && len(c.Credentials["receive_signing_key"]) <= 256
+		}
 		if c.Service == "amazonses" && (c.Credentials["receive_queue_url"] != "" || c.Credentials["receive_topic_arn"] != "") {
 			authenticated = awsReceiveRoute(c.Credentials)
 		}
@@ -277,6 +292,33 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 			target == c.Credentials["source"] || len(e.AllowedSenders) != 0 {
 			return "", fmt.Errorf("AWS SMS receiving requires SMS mode and a dedicated SNS topic and queue")
 		}
+	case "reddit":
+		community, user, ok := redditModmailTarget(target)
+		if !ok || c.Credentials["modmail_refresh_token"] == "" || len(e.AllowedSenders) != 0 {
+			return "", fmt.Errorf("Reddit receiving requires the moderator OAuth grant and an approved Modmail participant")
+		}
+		target = community + "/" + user
+	case "msteams":
+		if c.Credentials["app_id"] == "" {
+			return "", fmt.Errorf("Teams receiving requires a registered bot app")
+		}
+		needsSenders = true
+	case "twitter":
+		id, group, ok := xDMTarget(target)
+		if !ok || (!group && len(e.AllowedSenders) != 0) {
+			return "", fmt.Errorf("X receiving requires an approved user or group conversation ID")
+		}
+		needsSenders = group
+		target = id
+		if group {
+			target = "group:" + id
+		}
+	case "textmagic":
+		if !e164.MatchString(target) || target == c.Credentials["source"] ||
+			!e164.MatchString(c.Credentials["source"]) || textMagicNumberID(c.Credentials["dedicated_number_id"]) == 0 ||
+			len(e.AllowedSenders) != 0 {
+			return "", fmt.Errorf("Textmagic receiving requires a dedicated number ID and distinct E.164 numbers")
+		}
 	case "plivo":
 		if !e164.MatchString(target) || !e164.MatchString(c.Credentials["source"]) ||
 			target == c.Credentials["source"] || !chatServiceID.MatchString(c.Credentials["auth_id"]) ||
@@ -316,6 +358,10 @@ func receivingTarget(c Config, e Endpoint) (string, error) {
 			valid = slackUserID.MatchString(raw)
 		case "matrix":
 			valid = matrixUserID(raw)
+		case "msteams":
+			valid = teamsGUID(raw)
+		case "twitter":
+			valid = xUserID.MatchString(raw)
 		case "googlechat":
 			valid = googleChatUserID.MatchString(raw)
 		case "lark":
@@ -369,9 +415,8 @@ func validateTarget(service, format, target string) error {
 			return fmt.Errorf("target must be a nonzero signed chat ID")
 		}
 	case service == "twitter":
-		n, err := strconv.ParseUint(target, 10, 64)
-		if err != nil || n == 0 {
-			return fmt.Errorf("target must be a numeric user ID")
+		if _, _, ok := xDMTarget(target); !ok {
+			return fmt.Errorf("target must be a numeric user ID or group:conversation-id")
 		}
 	case service == "amazonsns":
 		if !strings.HasPrefix(target, "arn:") || !strings.Contains(target, ":sns:") {
@@ -414,6 +459,10 @@ func validateTarget(service, format, target string) error {
 
 // validateCredentials checks settings used as protocol addresses or options.
 func validateCredentials(c Config) error {
+	if c.Service == "reddit" && c.Credentials["modmail_refresh_token"] == "" &&
+		(strings.TrimSpace(c.Credentials["user_name"]) == "" || strings.TrimSpace(c.Credentials["password"]) == "") {
+		return fmt.Errorf("Reddit requires a moderator refresh token or the legacy username and password")
+	}
 	if c.Service == "dingding" && ((c.Credentials["app_id"] == "") != (c.Credentials["app_secret"] == "")) {
 		return fmt.Errorf("DingTalk requires both the app Client ID and app secret")
 	}
@@ -423,6 +472,11 @@ func validateCredentials(c Config) error {
 	if mode := c.Credentials["recipient_mode"]; c.Service == "amazonsns" && mode != "" &&
 		(mode != "sms" || !e164.MatchString(c.Credentials["source"]) || c.Credentials["region"] == "") {
 		return fmt.Errorf("AWS SMS mode requires an E.164 origination number and region")
+	}
+	if c.Service == "msteams" && c.Credentials["app_id"] != "" &&
+		(!teamsGUID(c.Credentials["app_id"]) || !teamsGUID(c.Credentials["tenant_id"]) ||
+			c.Credentials["app_secret"] == "" || !teamsServiceURL(c.Credentials["service_url"])) {
+		return fmt.Errorf("Teams bot mode requires application and tenant IDs, a client secret and Bot Connector service URL")
 	}
 	if c.Service == "whatsapp" && !metaNumericID.MatchString(c.Credentials["phone_number_id"]) {
 		return fmt.Errorf("WhatsApp requires a numeric business phone number ID")

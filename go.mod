@@ -27,7 +27,6 @@ require (
 	github.com/dghubble/oauth1 v0.7.3
 	github.com/distatus/battery v0.11.0
 	github.com/dop251/goja v0.0.0-20260806115107-493f22071ef6
-	github.com/drswork/go-twitter v0.0.0-20221107160839-dea1b6ed53d7
 	github.com/eclipse/paho.golang v0.23.0
 	github.com/emersion/go-ical v0.0.0-20250609112844-439c63cef608
 	github.com/emersion/go-message v0.18.2
@@ -136,8 +135,6 @@ require (
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15 // indirect
 	github.com/aws/smithy-go v1.28.11 // indirect
 	github.com/bradfitz/gomemcache v0.0.0-20220106215444-fb4bf637b56d // indirect
-	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
-	github.com/dghubble/sling v1.4.2 // indirect
 	github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f // indirect
 	github.com/felixge/httpsnoop v1.0.4 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.6 // indirect

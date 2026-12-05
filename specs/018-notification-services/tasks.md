@@ -60,9 +60,11 @@ requires independent implementation agents or a new branch.
 - [x] T025 Implement Viber, Plivo SMS, Lark, Google Chat and signed HTTP bridge receiving and replies.
 - [x] T026 Implement WeChat Official Account, DingTalk Stream Mode and Pushbullet contact receiving and replies.
 - [x] T027 Implement authenticated email intake and native threaded replies, SES queue receipts, SendGrid Parse, and AWS SMS.
-- [ ] T018 Implement the other chat, SMS, email and companion provider modes
+- [x] T028 Implement Textmagic SMS, X direct messages, Teams bot activities,
+  Reddit Modmail and native Mailgun store callbacks with exact-origin replies.
+- [x] T018 Implement the other chat, SMS, email and companion provider modes
   in the [coverage matrix](providers.md) using provider SDKs or direct protocols.
 - [x] T019 Add receiving controls, endpoint picker, Telegram setup and
   fixture, MCP and browser checks.
-- [ ] T021 Complete setup and verification for additional receiving providers
+- [x] T021 Complete setup and verification for additional receiving providers
   using [quickstart.md](quickstart.md).

@@ -6,8 +6,9 @@
 
 Karakuri sends to the existing notification catalog through direct provider
 clients. The connection owns credentials and allowed targets. Flows store
-connection and endpoint IDs plus templates. Planned two-way support uses
-the same flow nodes across chat, SMS and email providers.
+connection and endpoint IDs plus templates. Shared Bot message and Reply
+to bot message nodes use provider text and private source routing across
+chat, SMS, email and HTTP.
 
 ## Technical context
 
@@ -17,7 +18,8 @@ the same flow nodes across chat, SMS and email providers.
   nested secret handling and per-send client construction.
 - Telegram sends use `github.com/go-telegram/bot`, Discord uses `discordgo`,
   Matrix uses `mautrix` and other providers use their SDK or HTTP protocol.
-- Existing encrypted Connection rows own settings; no tables, keys or migrations.
+- Existing encrypted Connection rows own settings. An additive receipt table
+  deduplicates incoming deliveries across restarts.
 - `pkg/connops` resolves running notification drivers; REST and MCP use it.
 - `frontend/src/routes/settings/Notifications.svelte` renders catalog-driven
   credentials and explicit endpoint rows. ConfigForm adds an endpoint picker.
@@ -208,8 +210,7 @@ existing send concurrency and timeout rules.
 3. Finish provider-specific setup in [the notification guide](../../docs/notifications.md)
    and introduce the two flow nodes in the flow authoring guide as providers
    ship. Review readiness with [the verification sequence](quickstart.md).
-   Keep unsupported reasons visible. The three representative fixtures do
-   not complete provider coverage.
+   Show setup for receiving modes and explain one-way entries in the catalog.
 
 Existing databases, flow JSON, REST/MCP send calls, exports, backup keys and
 encrypted settings remain readable. Receipt storage uses an additive
@@ -271,3 +272,22 @@ error handling after the direct provider migration.
   signature version, certificate origin and receipt age, and
   acknowledge only after admission decisions. AWS SMS uses the
   exact receiving number as the origination identity for replies.
+
+- Textmagic uses the official SDK to verify the dedicated number and
+  poll the incoming inbox by numeric message ID. Verify the outgoing
+  preview resolves to the original receiving and remote numbers.
+- X uses OAuth 1.0a user authentication and v2 direct-message endpoints.
+  Match the authenticated account to the direct conversation, or match
+  the configured group conversation and approved sender. Preserve
+  numeric targets and route replies to the original conversation ID.
+- Teams validates Bot Connector RS256 tokens against Microsoft discovery,
+  Teams-endorsed keys, the bot audience and the signed service URL. Check
+  tenant, installation and sender before admitting the activity. Use the
+  single-tenant bot grant and exact source activity when replying.
+- Reddit polls Modmail through an approved moderator OAuth grant. Match
+  the community and stable participant identity, accept public text only,
+  and recheck both parties before replying in the same thread.
+- Native Mailgun intake verifies the store callback signature and private
+  route token, restricts retrieval to Mailgun's storage host and saved
+  domain, and checks aligned DKIM, envelope sender and receiving mailbox.
+  The signed relay mode remains available.

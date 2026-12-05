@@ -36,10 +36,12 @@
   const canWrite = $derived(hasPermission('api:connections:write'));
   const connections = $derived($connectionsStore.connections.filter((c) => c.kind === 'notification'));
   const selected = $derived(services.find((s) => s.id === service));
-  const selectedUsesWebhook = $derived(selected?.receive_webhook && !credentials.receive_queue_url);
+  const selectedUsesWebhook = $derived(usesWebhook({ service, credentials }));
 
   function usesWebhook(config: Connection['config']): boolean {
-    return !!services.find((option) => option.id === config.service)?.receive_webhook && !config.receive_queue_url;
+    const fields = (config.credentials ?? {}) as Record<string, string>;
+    return !!services.find((option) => option.id === config.service)?.receive_webhook && !fields.receive_queue_url &&
+      (config.service !== 'msteams' || !!fields.app_id);
   }
 
   onMount(async () => {
@@ -186,6 +188,9 @@
           <button type="button" class="btn btn-secondary btn-sm" onclick={addEndpoint} disabled={endpoints.length >= 100}>Add endpoint</button>
         </div>
         <p class="text-sm opacity-70">Target format: {selected.target_format}. {selected.target_example ? `Example: ${selected.target_example}` : ''}</p>
+        {#if !selected.supports_receive && selected.receive_setup}
+          <p class="text-xs opacity-60">{selected.receive_setup}</p>
+        {/if}
         {#if editing}<p class="text-xs opacity-60">Masked values keep saved credentials and targets. Keep endpoint IDs unchanged to preserve flow references.</p>{/if}
         {#each endpoints as endpoint, index}
           <fieldset class="border rounded p-3 flex flex-col gap-2" style="border-color:var(--theme-border)">

@@ -2,7 +2,7 @@
 
 **Feature**: `specs/018-notification-services`
 **Created**: 2026-10-06
-**Status**: Outbound notifications and two-way Telegram, Discord, Twilio SMS, Slack, Matrix, Mattermost, Rocket.Chat, LINE, WhatsApp Business Cloud, Viber, Plivo, Lark, Google Chat, signed HTTP bridge, WeChat, DingTalk, Pushbullet chat, email intake and AWS SMS implemented. Other two-way providers planned.
+**Status**: Shared notification nodes, outbound delivery and two-way provider modes implemented. The [provider matrix](providers.md) records supported modes for all 37 catalog entries.
 **Input**: Send notifications using every service supported by nikoksr/notify. Settings configure each service and its allowed endpoints. Let a message sent to any supported bot-capable provider start a flow that processes it and responds. Implement each provider in Karakuri using provider SDKs or direct protocol calls.
 
 ## User scenarios and testing
@@ -64,7 +64,7 @@ and variant inventory; verify an explicit adapter or unavailable reason for each
 2. Given an upstream adapter with default destinations, when one endpoint is
    selected, then the send does not fan out to other destinations.
 
-### User story 4: Handle a bot message in a flow (Priority: P1, planned)
+### User story 4: Handle a bot message in a flow (Priority: P1)
 
 An operator opts in to receiving from an approved conversation or sender. A
 flow author uses Bot message to receive text and Reply to bot message to answer
@@ -100,7 +100,7 @@ its original conversation.
    commands, settings describe that limit and ordinary unaddressed messages
    do not start flows.
 
-### User story 5: Diagnose a bot receiver (Priority: P2, planned)
+### User story 5: Diagnose a bot receiver (Priority: P2)
 
 An operator can see whether their bot is receiving messages and act on
 credential, provider, or competing-consumer problems.
@@ -154,39 +154,39 @@ app setup or a conflict reason as appropriate.
 - **FR-009**: Settings operations and service discovery MUST share REST/MCP rules. Configuration uses connection read/write permissions; direct sends use connection invocation permission. Connection use and edits MUST also respect object-level grants. Flow execution follows existing flow authorization.
 - **FR-010**: The editor MUST list endpoints from the selected configured service and refresh that list when the service changes. Removed selections MUST remain visibly invalid instead of switching destination.
 - **FR-011**: Existing application databases, encrypted secrets and enrolled identities MUST remain readable without regeneration or migration.
-- **FR-012** (planned): Receiving MUST be opt-in per approved endpoint.
+- **FR-012**: Receiving MUST be opt-in per approved endpoint.
   Existing endpoint settings default to send-only. For shared conversations,
   operators MUST approve both the conversation and the allowed senders.
-- **FR-013** (planned): Bot message MUST select a receiving connection and
+- **FR-013**: Bot message MUST select a receiving connection and
   approved endpoint. It MUST expose normalized text, connection, endpoint,
   provider, and available message metadata. Ignore unsupported events,
   unapproved traffic, messages from the connection's own account and other
   automated messages that the provider can identify.
-- **FR-014** (planned): Live delivery MUST reach only enabled, deployed
+- **FR-014**: Live delivery MUST reach only enabled, deployed
   triggers with current access. Provider retries within the documented
   deduplication window MUST produce no extra start attempts. Test starts MUST
   use supplied sample input without reading the provider.
-- **FR-015** (planned): Reply to bot message MUST use the originating
+- **FR-015**: Reply to bot message MUST use the originating
   conversation and thread when supported. It MUST recheck current authority
   and eligibility. An edited payload, forged test event, expired reply
   context or changed destination MUST NOT authorize a reply. Missing or
   rejected replies use the ordinary nonretryable error output. Send
   notification remains available for an explicit send to an approved endpoint.
-- **FR-016** (planned): Settings MUST expose sanitized receiving status and
+- **FR-016**: Settings MUST expose sanitized receiving status and
   setup needs, including credentials, consumer conflicts and rate limits.
   Transient receiver failures MUST use bounded recovery. A failed receiver
   MUST NOT independently block an otherwise valid outbound send.
-- **FR-017** (planned): The editor MUST offer only eligible services and
+- **FR-017**: The editor MUST offer only eligible services and
   receiving endpoints for Bot message, refresh them when the connection
   changes, and display stale selections as invalid.
-- **FR-018** (planned): Every current notification variant MUST have an
+- **FR-018**: Every current notification variant MUST have an
   explicit two-way disposition in the catalog. Providers with a supported,
   authenticatable text receive path and reply API MUST have a
   two-way implementation in Karakuri, including when the existing variant needs an app or
   inbound service companion. Providers with no such path MUST explain their
   limitation. A provider's supported account modes, room types, permissions,
   reply windows and hosting requirements MUST be visible during setup.
-- **FR-019** (planned): Callback and stream events MUST be authenticated and
+- **FR-019**: Callback and stream events MUST be authenticated and
   bound to the configured provider account before admission. Event text,
   provider-supplied URLs and visible graph fields MUST NOT grant access or
   select reply targets. Disabled or revoked endpoints cannot admit new
@@ -208,13 +208,13 @@ app setup or a conflict reason as appropriate.
 - **SC-002**: A local receiver gets the expected notification once; invalid endpoint tests produce no requests.
 - **SC-003**: Settings round trips preserve secrets without revealing them, including reordered and removed endpoints.
 - **SC-004**: Relevant Makefile builds/tests and MCP/browser checks pass; the development service remains active and answers HTTP.
-- **SC-005** (planned): For each two-way adapter, one approved text starts a
+- **SC-005**: For each two-way adapter, one approved text starts a
   deployed flow and returns one response to its original conversation or
   thread. A duplicate, an unauthorized sender and a disabled flow produce
   zero additional starts or replies.
-- **SC-006** (planned): Masked settings edits preserve credentials and targets.
+- **SC-006**: Masked settings edits preserve credentials and targets.
   Disabling receipt stops new runs while an explicit allowed send still works.
-- **SC-007** (planned): The provider inventory accounts for every existing
+- **SC-007**: The provider inventory accounts for every existing
   variant. Each published two-way mode passes its authenticated intake,
   duplicate-delivery and exact-reply fixture and has a documented live check.
 

@@ -240,3 +240,28 @@ Restart `karakuri-dev.service`, verify active state and localhost:8080.
   additional reply. The temporary flow and connection were deleted.
 - The development server build and restart passed. Live cloud-provider
   delivery was not exercised.
+
+## Textmagic, X, Microsoft Teams, Reddit and Mailgun verification
+
+- The development server build, full server suite and all 246 frontend tests
+  passed. The development service was restarted and answered HTTP on its
+  configured listener.
+- Transport fixtures checked the dedicated SMS number and rejection of a
+  substituted Textmagic sender, X direct and group routing and v2 sends,
+  Teams JWT audience and signed URL plus thread replies, public Modmail
+  participant matching and same-thread replies, and Mailgun's signed
+  storage callback, constrained MIME retrieval and aligned DKIM.
+- The development server's MCP catalog returned 37 entries, of which 27
+  offer receive and reply modes. MCP verified masked updates and Bot
+  message samples for the five new provider paths. HTTP requests with
+  missing callback credentials were refused for Teams and Mailgun.
+- Chromium verified the final five settings forms, sender controls,
+  provider-specific help, the send-only Lark webhook guidance, and the
+  LINE Notify retirement message. Screenshots were captured without
+  console errors. The settings form was cancelled without saving.
+- A deployed flow received signed local email and returned exactly one
+  threaded SMTP reply to the approved original sender. The flow and
+  all temporary connections were deleted.
+- Provider credentials and installations for live third-party deliveries
+  were unavailable. The provider setup sections describe the account
+  modes and prerequisites for those checks.

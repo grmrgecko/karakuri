@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -58,7 +59,7 @@ func (d *Driver) ServeCallback(w http.ResponseWriter, r *http.Request) {
 		d.serveTwilioCallback(w, r, nil)
 	case "plivo":
 		d.servePlivoCallback(driverCtx, w, r, nil)
-	case "line", "whatsapp", "viber", "http", "googlechat", "wechat", "mail", "amazonses", "mailgun", "mailtrap", "sendgrid":
+	case "line", "whatsapp", "viber", "http", "googlechat", "wechat", "mail", "amazonses", "mailgun", "mailtrap", "sendgrid", "msteams":
 		d.serveChatCallback(driverCtx, w, r)
 	default:
 		http.NotFound(w, r)
@@ -84,6 +85,9 @@ func (d *Driver) serveChatCallback(driverCtx context.Context, w http.ResponseWri
 	}
 	if d.cfg.Service == "sendgrid" && d.cfg.Credentials["receive_public_key"] != "" {
 		valid = contentType == "multipart/form-data" && params["boundary"] != ""
+	}
+	if d.cfg.Service == "mailgun" && d.cfg.Credentials["receive_signing_key"] != "" {
+		valid = contentType == "application/x-www-form-urlencoded" || (contentType == "multipart/form-data" && params["boundary"] != "")
 	}
 	if err != nil || !valid {
 		http.Error(w, "unsupported content type", http.StatusUnsupportedMediaType)
@@ -118,6 +122,8 @@ func (d *Driver) serveChatCallback(driverCtx context.Context, w http.ResponseWri
 		err = d.receiveBridgeCallback(ctx, body, r.Header.Get("X-Karakuri-Signature"))
 	case "googlechat":
 		err = d.receiveGoogleChatCallback(ctx, body, r.Header.Get("Authorization"))
+	case "msteams":
+		err = d.receiveTeamsCallback(ctx, body, r.Header.Get("Authorization"))
 	case "wechat":
 		err = d.receiveWeChatCallback(ctx, r.URL.Query(), body)
 	case "sendgrid":
@@ -126,11 +132,18 @@ func (d *Driver) serveChatCallback(driverCtx context.Context, w http.ResponseWri
 		} else {
 			err = d.receiveEmailRelay(ctx, body, r.Header.Get("X-Karakuri-Signature"))
 		}
-	case "mail", "amazonses", "mailgun", "mailtrap":
+	case "mailgun":
+		if d.cfg.Credentials["receive_signing_key"] != "" {
+			lookup := func(domain string) ([]string, error) { return net.DefaultResolver.LookupTXT(ctx, domain) }
+			err = d.receiveMailgun(ctx, privateClient(ctx), r.URL.Query(), params["boundary"], body, lookup)
+		} else {
+			err = d.receiveEmailRelay(ctx, body, r.Header.Get("X-Karakuri-Signature"))
+		}
+	case "mail", "amazonses", "mailtrap":
 		err = d.receiveEmailRelay(ctx, body, r.Header.Get("X-Karakuri-Signature"))
 	}
 	switch {
-	case errors.Is(err, errCallbackSignature) && d.cfg.Service == "googlechat":
+	case errors.Is(err, errCallbackSignature) && (d.cfg.Service == "googlechat" || d.cfg.Service == "msteams"):
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 	case errors.Is(err, errCallbackSignature):
 		http.Error(w, err.Error(), http.StatusForbidden)

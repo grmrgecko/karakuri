@@ -25,7 +25,7 @@ var emailReceiveSecretField = flow.FieldSpec{
 // services preserves the original 36 notification service IDs, plus
 // Karakuri's own dashboard alerts.
 var services = []Service{
-	{ID: "dashboard", Label: "Karakuri dashboard", TargetFormat: "dashboard ID or slug", TargetExample: "hallway-panel", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "dashboard", ReceiveSetup: "Dashboard alerts are send-only. Use dashboard actions to trigger flows.", Label: "Karakuri dashboard", TargetFormat: "dashboard ID or slug", TargetExample: "hallway-panel", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "style", Label: "Style", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "level", Label: "Level", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "duration", Label: "Duration (seconds)", Type: flow.FieldString, Required: false, Control: ""},
@@ -49,7 +49,7 @@ var services = []Service{
 		{ID: "recipient_mode", Label: "Recipient mode", Type: flow.FieldString, Help: "Enter sms for AWS End User Messaging. Leave blank for SNS topic publishing."},
 		{ID: "source", Label: "SMS origination number", Type: flow.FieldString, Help: "Use your AWS messaging number in E.164 format."},
 	}},
-	{ID: "bark", Label: "Bark", TargetFormat: "http(s) server URL", TargetExample: "https://api.day.app/", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "bark", ReceiveSetup: "Bark delivers push notifications. Use an HTTP bridge for custom app replies.", Label: "Bark", TargetFormat: "http(s) server URL", TargetExample: "https://api.day.app/", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "device_key", Label: "Device key", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
 	{ID: "dingding", Label: "DingTalk", SupportsReceive: true, ReceiveSetup: "Configure an enterprise app robot in Stream Mode. Group messages must mention the robot.", ReceiveSenders: "Comma-separated employee IDs. Required in groups. A direct endpoint uses its target employee ID.", TargetFormat: "robot access token, user:employee-id, or group:conversation-id", TargetExample: "robot-token", Unavailable: "", ConfigSpec: []flow.FieldSpec{
@@ -63,7 +63,7 @@ var services = []Service{
 		{ID: "auth_type", Label: "Auth type", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "receive_message_content", Label: "Receive ordinary server messages", Type: flow.FieldString, Control: "", Help: "Set true only if Message Content is enabled for the Discord bot. Otherwise receiving is limited to DMs and messages Discord exposes without it."},
 	}},
-	{ID: "fcm", Label: "Firebase Cloud Messaging", TargetFormat: "device registration token", TargetExample: "fcm-registration-token", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "fcm", ReceiveSetup: "Firebase Cloud Messaging delivers downstream push. Use an HTTP bridge to receive messages from your app.", Label: "Firebase Cloud Messaging", TargetFormat: "device registration token", TargetExample: "fcm-registration-token", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "credentials_json", Label: "Credentials JSON", Type: flow.FieldText, Required: true, Control: "password"},
 		{ID: "project_id", Label: "Project ID", Type: flow.FieldString, Required: false, Control: ""},
 	}},
@@ -81,7 +81,7 @@ var services = []Service{
 		{ID: "app_secret", Label: "App secret", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "tenant_key", Label: "Tenant key", Type: flow.FieldString, Control: "password", Help: "Required when receiving events. Copy the tenant key for this app’s workspace."},
 	}},
-	{ID: "lark-webhook", Label: "Lark webhook", TargetFormat: "http(s) webhook URL", TargetExample: "https://open.larksuite.com/open-apis/bot/v2/hook/token", Unavailable: "", ConfigSpec: []flow.FieldSpec{}},
+	{ID: "lark-webhook", ReceiveSetup: "Webhook robots send only. Select Lark to configure an interactive app.", Label: "Lark webhook", TargetFormat: "http(s) webhook URL", TargetExample: "https://open.larksuite.com/open-apis/bot/v2/hook/token", Unavailable: "", ConfigSpec: []flow.FieldSpec{}},
 	{ID: "line", ReceiveWebhook: true, SupportsReceive: true, ReceiveSenders: "Comma-separated LINE user IDs. Required for group and room endpoints.", ReceiveSetup: "Set this connection’s callback URL as the Messaging API channel webhook.", Label: "LINE Messaging API", TargetFormat: "user, group or room ID", TargetExample: "U0123456789abcdef0123456789abcdef", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "channel_secret", Label: "Channel secret", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "channel_access_token", Label: "Channel access token", Type: flow.FieldString, Required: true, Control: "password"},
@@ -97,12 +97,13 @@ var services = []Service{
 		{ID: "body_format", Label: "Body format", Type: flow.FieldString, Required: false, Control: ""},
 		emailReceiveSecretField,
 	}},
-	{ID: "mailgun", SupportsReceive: true, ReceiveWebhook: true, ReceiveSetup: "Use a signed delivery relay that verifies incoming mail. Set the outbound From address to the receiving mailbox.", Label: "Mailgun", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "mailgun", SupportsReceive: true, ReceiveWebhook: true, ReceiveSetup: "Use a Mailgun store route with a signing key and private callback token, or a signed mail relay. Set the outbound From address to the receiving mailbox.", Label: "Mailgun", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "domain", Label: "Domain", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "api_key", Label: "API key", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "sender_address", Label: "Sender address", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "region", Label: "Region", Type: flow.FieldString, Required: false, Control: ""},
-		emailReceiveSecretField,
+		{ID: "receive_secret", Label: "Receive secret", Type: flow.FieldString, Control: "password", Help: "Use this as the token query parameter for a Mailgun store route, or as the shared secret for a verified mail relay."},
+		{ID: "receive_signing_key", Label: "Mailgun webhook signing key", Type: flow.FieldString, Control: "password", Help: "Set for a Mailgun store route. Leave blank for a signed mail relay."},
 	}},
 	{ID: "mailtrap", SupportsReceive: true, ReceiveWebhook: true, ReceiveSetup: "Use a signed delivery relay that verifies incoming mail. Set the outbound From address to the receiving mailbox.", Label: "Mailtrap", TargetFormat: "email", TargetExample: "alerts@example.com", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "api_key", Label: "API key", Type: flow.FieldString, Required: true, Control: "password"},
@@ -124,10 +125,14 @@ var services = []Service{
 		{ID: "user_name", Label: "User name", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "password", Label: "Password", Type: flow.FieldString, Required: false, Control: "password"},
 	}},
-	{ID: "msteams", Label: "Microsoft Teams", TargetFormat: "http(s) channel webhook URL", TargetExample: "https://example.webhook.office.com/xxx", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "msteams", Label: "Microsoft Teams", SupportsReceive: true, ReceiveWebhook: true, ReceiveSetup: "Register a single-tenant bot with the Teams channel and use its installed conversation ID. Group and channel messages must mention the bot.", ReceiveSenders: "Comma-separated Microsoft Entra object IDs for approved users.", TargetFormat: "http(s) channel webhook URL or installed bot conversation ID", TargetExample: "https://example.webhook.office.com/xxx", ConfigSpec: []flow.FieldSpec{
 		{ID: "wrap_text", Label: "Wrap text", Type: flow.FieldString, Required: false, Control: ""},
+		{ID: "app_id", Label: "Bot application ID", Type: flow.FieldString, Help: "Set for a Teams bot. Leave blank for an outgoing channel webhook."},
+		{ID: "app_secret", Label: "Bot application secret", Type: flow.FieldString, Control: "password"},
+		{ID: "tenant_id", Label: "Microsoft Entra tenant ID", Type: flow.FieldString},
+		{ID: "service_url", Label: "Bot Connector service URL", Type: flow.FieldString, Help: "Use the serviceUrl from your app’s Teams activities."},
 	}},
-	{ID: "pagerduty", Label: "PagerDuty", TargetFormat: "PagerDuty service ID", TargetExample: "P12345", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "pagerduty", ReceiveSetup: "PagerDuty sends incidents. Incident webhooks carry lifecycle events.", Label: "PagerDuty", TargetFormat: "PagerDuty service ID", TargetExample: "P12345", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "token", Label: "Token", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "from_address", Label: "From address", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "urgency", Label: "Urgency", Type: flow.FieldString, Required: false, Control: ""},
@@ -145,18 +150,19 @@ var services = []Service{
 		{ID: "api_token", Label: "Api token", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "recipient_mode", Label: "Recipient mode", Type: flow.FieldString, Help: "Use chat for registered contacts. Leave blank or enter device for device nicknames."},
 	}},
-	{ID: "pushbullet-sms", Label: "Pushbullet SMS", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "pushbullet-sms", ReceiveSetup: "Pushbullet SMS sends through a paired phone. For two-way SMS, choose an SMS provider with bot receiving.", Label: "Pushbullet SMS", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "api_token", Label: "Api token", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "device_nickname", Label: "Device nickname", Type: flow.FieldString, Required: true, Control: ""},
 	}},
-	{ID: "pushover", Label: "Pushover", TargetFormat: "user/group key", TargetExample: "recipient-key", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "pushover", ReceiveSetup: "Pushover sends push notifications and supports receipt acknowledgements.", Label: "Pushover", TargetFormat: "user/group key", TargetExample: "recipient-key", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "app_token", Label: "App token", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
-	{ID: "reddit", Label: "Reddit", TargetFormat: "username", TargetExample: "recipient_name", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "reddit", Label: "Reddit", SupportsReceive: true, ReceiveSetup: "Use an approved moderator OAuth grant and a modmail:community/username endpoint for community Modmail.", TargetFormat: "username or modmail:community/username", TargetExample: "recipient_name", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "client_id", Label: "Client ID", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "client_secret", Label: "Client secret", Type: flow.FieldString, Required: true, Control: "password"},
-		{ID: "user_name", Label: "User name", Type: flow.FieldString, Required: true, Control: ""},
-		{ID: "password", Label: "Password", Type: flow.FieldString, Required: true, Control: "password"},
+		{ID: "user_name", Label: "User name", Type: flow.FieldString, Help: "Used for legacy private messages."},
+		{ID: "password", Label: "Password", Type: flow.FieldString, Control: "password", Help: "Used for legacy private messages."},
+		{ID: "modmail_refresh_token", Label: "Moderator refresh token", Type: flow.FieldString, Control: "password", Help: "Use an approved OAuth grant with identity and modmail scopes."},
 	}},
 	{ID: "rocketchat", SupportsReceive: true, ReceiveSenders: "Comma-separated Rocket.Chat user IDs. Required for receiving.", ReceiveSetup: "Use the room ID and an unencrypted room on Rocket.Chat 8.9 or later.", Label: "Rocket.Chat", TargetFormat: "channel name or room ID", TargetExample: "general", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "server_host", Label: "Server host", Type: flow.FieldString, Required: true, Control: ""},
@@ -177,16 +183,18 @@ var services = []Service{
 		{ID: "app_id", Label: "Slack app ID", Type: flow.FieldString, Help: "Required for receiving."},
 		{ID: "app_token", Label: "Socket Mode app token", Type: flow.FieldString, Control: "password", Help: "Required for receiving. Use an xapp token with connections:write."},
 	}},
-	{ID: "syslog", Label: "Syslog", TargetFormat: "JSON dial endpoint", TargetExample: "{\"network\":\"udp\",\"address\":\"localhost:514\"}", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "syslog", ReceiveSetup: "Syslog sends log records.", Label: "Syslog", TargetFormat: "JSON dial endpoint", TargetExample: "{\"network\":\"udp\",\"address\":\"localhost:514\"}", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "priority", Label: "Priority", Type: flow.FieldString, Required: false, Control: ""},
 		{ID: "tag", Label: "Tag", Type: flow.FieldString, Required: false, Control: ""},
 	}},
 	{ID: "telegram", SupportsReceive: true, ReceiveSenders: "Comma-separated Telegram user IDs. Required for groups. Leave blank to accept the owner of a private chat.", Label: "Telegram", TargetFormat: "signed integer chat ID", TargetExample: "-1001234567890", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "api_token", Label: "Api token", Type: flow.FieldString, Required: true, Control: "password"},
 	}},
-	{ID: "textmagic", Label: "TextMagic", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "textmagic", SupportsReceive: true, ReceiveSetup: "Use a dedicated Textmagic number and its resource ID. The endpoint phone number is the approved sender.", Label: "TextMagic", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "user_name", Label: "User name", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "api_key", Label: "API key", Type: flow.FieldString, Required: true, Control: "password"},
+		{ID: "source", Label: "Dedicated sending number", Type: flow.FieldString, Help: "Use the dedicated number in E.164 format for two-way messaging."},
+		{ID: "dedicated_number_id", Label: "Dedicated number ID", Type: flow.FieldString, Help: "Required for receiving. Find the numeric resource ID in the Textmagic API."},
 	}},
 	{ID: "twilio", ReceiveWebhook: true, SupportsReceive: true, ReceiveSetup: "Enter a public HTTPS callback URL for this connection. The endpoint phone number is the approved sender.", Label: "Twilio SMS", TargetFormat: "phone number", TargetExample: "+15551234567", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "account_sid", Label: "Account SID", Type: flow.FieldString, Required: true, Control: "password"},
@@ -194,7 +202,7 @@ var services = []Service{
 		{ID: "from_phone_number", Label: "From phone number", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "receive_url", Label: "Public receive URL", Type: flow.FieldString, Control: "", Help: "Use your externally reachable HTTPS origin followed by /api/notification_ingress/<connection ID>. Save the service first to obtain its ID."},
 	}},
-	{ID: "twitter", Label: "Twitter / X", TargetFormat: "numeric user ID", TargetExample: "12345678", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "twitter", Label: "Twitter / X", SupportsReceive: true, ReceiveSetup: "Use an X app with approved read, write and Direct Message access. Karakuri polls unencrypted DM events.", ReceiveSenders: "Comma-separated X user IDs. Required for groups. Direct endpoints use their target user ID.", TargetFormat: "numeric user ID or group:conversation-id", TargetExample: "12345678", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "consumer_key", Label: "Consumer key", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "consumer_secret", Label: "Consumer secret", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "access_token", Label: "Access token", Type: flow.FieldString, Required: true, Control: "password"},
@@ -205,7 +213,7 @@ var services = []Service{
 		{ID: "sender_name", Label: "Sender name", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "sender_avatar", Label: "Sender avatar", Type: flow.FieldString, Required: false, Control: ""},
 	}},
-	{ID: "webpush", Label: "Web Push", TargetFormat: "JSON subscription", TargetExample: "{\"endpoint\":\"https://push.example.com/subscription\",\"keys\":{\"p256dh\":\"base64url\",\"auth\":\"base64url\"}}", Unavailable: "", ConfigSpec: []flow.FieldSpec{
+	{ID: "webpush", ReceiveSetup: "Web Push delivers browser notifications. Use an HTTP bridge to receive messages from your web app.", Label: "Web Push", TargetFormat: "JSON subscription", TargetExample: "{\"endpoint\":\"https://push.example.com/subscription\",\"keys\":{\"p256dh\":\"base64url\",\"auth\":\"base64url\"}}", Unavailable: "", ConfigSpec: []flow.FieldSpec{
 		{ID: "vapid_public_key", Label: "VAPID public key", Type: flow.FieldString, Required: true, Control: ""},
 		{ID: "vapid_private_key", Label: "VAPID private key", Type: flow.FieldString, Required: true, Control: "password"},
 		{ID: "subscriber", Label: "Subscriber", Type: flow.FieldString, Required: false, Control: ""},
@@ -234,6 +242,9 @@ func Services() []Service {
 		out[i].ConfigSpec = append([]flow.FieldSpec(nil), out[i].ConfigSpec...)
 		for j := range out[i].ConfigSpec {
 			f := &out[i].ConfigSpec[j]
+			if f.Help != "" {
+				continue
+			}
 			f.Help = credentialHelp[out[i].ID+"."+f.ID]
 			if f.Help == "" {
 				f.Help = credentialHelp[f.ID]

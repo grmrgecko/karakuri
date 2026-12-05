@@ -38,7 +38,7 @@ with the same permissions as existing endpoint discovery. Existing send
 requests, responses and graph fields retain their current meaning. Details
 of the additive fields follow [the data model](../data-model.md).
 
-A connection-scoped callback, proposed as `/api/notification_ingress/{id}`,
+A connection-scoped callback at `/api/notification_ingress/{id}`,
 exists only for a configured callback adapter. Request format, authentication,
 challenge response and success response follow the provider's envelope.
 The callback never waits for flow output. It is separate from flow webhooks,
@@ -61,7 +61,7 @@ receive-enabled endpoint. Its `out` port emits an object. For example:
 
 Text, provider, connection and endpoint are required. Optional fields
 include opaque `message_id`, RFC 3339 `sent_at`, `conversation_type`
-(`direct`, `group`, `email` or `sms`), and `subject` when available.
+(`direct`, `group`, `email`, `sms` or `modmail` where specified by the provider), and `subject` when available.
 Sample test runs supply a local payload and cannot establish a live origin.
 
 **Reply to bot message** (`notification-reply`) takes the current message,
@@ -136,3 +136,28 @@ parent ID, or the normalized phone number, in that order. The phone number
 ID and message ID deduplicate delivery. Replies address the matched sender
 from the original business phone number, with the source message ID in the
 Cloud API request, within 24 hours of the incoming message timestamp.
+
+### Textmagic, X, Microsoft Teams, Reddit and Mailgun behavior
+
+Textmagic polls inbound SMS and binds delivery to the approved remote
+number and the account's configured dedicated number. Sending with that
+number requires an exact sender and recipient match in the send preview.
+
+X uses authenticated v2 DM event lookup, requires the expected direct
+conversation or group and allowed sender, and ignores self messages.
+A reply uses the event's original conversation ID. Proactive sends use
+the saved user ID or group ID.
+
+Teams verifies the signed Bot Connector service URL, app audience and
+tenant. Direct or addressed group and channel messages must match the
+configured conversation and sender. Replies use the activity endpoint
+with the exact original conversation and activity IDs.
+
+Reddit matches the community and participant under a moderator OAuth
+grant. Only public text from the approved participant can dispatch.
+Replies recheck both parties and post as the community to the exact thread.
+
+Mailgun verifies signed store notifications with the configured signing key
+and route token, then checks the provider's stored MIME against the mailbox
+and approved sender. The native and trusted relay modes both use email's
+shared origin and threading rules.
