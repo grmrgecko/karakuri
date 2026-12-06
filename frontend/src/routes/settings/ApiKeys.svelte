@@ -274,7 +274,11 @@
           <tr class="border-b" style="border-color: var(--theme-surface1, #45475a)">
             <td class="py-2 pr-4 font-medium">{key.name}</td>
             <td class="py-2 pr-4 text-xs">
-              {#if key.dashboard_id}
+              {#if key.dashboard_id && key.embed}
+                <span class="access-badge render" title="Opens this dashboard's Home Assistant pin. Deleting it stops the pin.">
+                  <i class="las la-thumbtack"></i> Home Assistant pin{key.operate ? ', operates' : ''}: {key.dashboard_name || 'deleted dashboard'}
+                </span>
+              {:else if key.dashboard_id}
                 <span class="access-badge render" title="Opens only this dashboard's render URLs">
                   <i class="las la-image"></i> Render: {key.dashboard_name || 'deleted dashboard'}
                 </span>

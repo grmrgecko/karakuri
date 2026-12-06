@@ -13,6 +13,7 @@ import (
 	"github.com/grmrgecko/karakuri/internal/config"
 	"github.com/grmrgecko/karakuri/pkg/crypto"
 	db "github.com/grmrgecko/karakuri/pkg/database"
+	"gorm.io/gorm"
 )
 
 // ErrAPIKeyNotRecoverable marks a hash-only API key created before raw values
@@ -39,12 +40,46 @@ type APIKey struct {
 	// DashboardID makes the key a render key: it holds no permissions and
 	// opens only that dashboard's render URLs.
 	DashboardID *uuid.UUID `gorm:"type:uuid;index" json:"dashboard_id,omitempty" description:"Dashboard a render key opens the render URLs of."`
+	// Embed makes a dashboard key a pin key instead of a render key: it opens
+	// the dashboard's embedded view for a Home Assistant pin, which has nobody
+	// to sign in.
+	Embed bool `gorm:"not null;default:false" json:"embed,omitempty" description:"Whether the key is a Home Assistant pin key for its dashboard's embedded view."`
+	// Operate lets a pin key operate what its dashboard shows, while its owner
+	// may.
+	Operate bool `gorm:"not null;default:false" json:"operate,omitempty" description:"Whether a pin key may operate its dashboard."`
 }
 
 // IsRenderKey reports whether the key opens one dashboard's render URLs and
 // nothing else.
 func (m *APIKey) IsRenderKey() bool {
-	return m.DashboardID != nil
+	return m.DashboardID != nil && !m.Embed
+}
+
+// IsPinKey reports whether the key opens one dashboard's embedded view for a
+// Home Assistant pin and nothing else.
+func (m *APIKey) IsPinKey() bool {
+	return m.DashboardID != nil && m.Embed
+}
+
+// FindAPIKeyByToken resolves a raw bearer token to its unexpired key.
+func FindAPIKeyByToken(token string) (*APIKey, error) {
+	if len(token) < 8 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	keys, err := FindAPIKeyByPrefix(token[:8])
+	if err != nil {
+		return nil, err
+	}
+	for i := range keys {
+		if !CheckTokenHash(keys[i].KeyHash, token) {
+			continue
+		}
+		if keys[i].ExpiresAt != nil && keys[i].ExpiresAt.Before(time.Now()) {
+			return nil, gorm.ErrRecordNotFound
+		}
+		return &keys[i], nil
+	}
+	return nil, gorm.ErrRecordNotFound
 }
 
 // Generate fills the authentication and recoverable forms of a fresh API key

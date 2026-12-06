@@ -92,23 +92,29 @@ func newRouter(log *zap.Logger) nethttp.Handler {
 	r.Handle("/widgets/{package}/*", widgetAssetHandler())
 
 	// The web interface is embedded in the binary.
-	r.Handle("/*", dashboardFrameHeaders(config.C.Security.HomeAssistantOrigin, frontendHandler(log, embeddedFrontend())))
+	r.Handle("/*", frameHeaders(api.TrustedFrameOrigins, frontendHandler(log, embeddedFrontend())))
 
 	return r
 }
 
-// dashboardFrameHeaders permits framing only the dedicated, UUID-addressed dashboard view.
-func dashboardFrameHeaders(origin string, next nethttp.Handler) nethttp.Handler {
-	if origin == "" {
-		return next
-	}
+// frameHeaders decides who may show Karakuri's pages in a frame. A keyed
+// dashboard view, as a Home Assistant pin opens, may be framed by any page: the
+// page uses the key in its address and no browser session, so a frame gains
+// nothing the address does not already give. Every other page, which signs in
+// with the browser's session, may be framed only by the trusted origins:
+// security.frame_origins and those Home Assistant connections report. With no
+// trusted origin, SecurityHeaders' X-Frame-Options DENY stands.
+func frameHeaders(trusted func() []string, next nethttp.Handler) nethttp.Handler {
 	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
-		id, matches := strings.CutPrefix(r.URL.EscapedPath(), "/embed/dashboard/")
-		if matches && len(id) == 36 {
-			if _, err := uuid.Parse(id); err == nil {
-				w.Header().Del("X-Frame-Options")
-				w.Header().Add("Content-Security-Policy", "frame-ancestors "+origin)
+		ancestors := strings.Join(trusted(), " ")
+		if id, matches := strings.CutPrefix(r.URL.EscapedPath(), "/embed/dashboard/"); matches && len(id) == 36 {
+			if _, err := uuid.Parse(id); err == nil && r.URL.Query().Get("token") != "" {
+				ancestors = "http: https:"
 			}
+		}
+		if ancestors != "" {
+			w.Header().Del("X-Frame-Options")
+			w.Header().Add("Content-Security-Policy", "frame-ancestors "+ancestors)
 		}
 		next.ServeHTTP(w, r)
 	})

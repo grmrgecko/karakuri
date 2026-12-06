@@ -31,6 +31,7 @@ Which layout counts depends on deployment:
 | Read share (*View only* in the share dialog) | Yes | Only with public control on | No |
 | View, edit, or admin share, and the owner | Yes | Yes | No |
 | A render, including one opened with a render key | Yes | No | No |
+| A Home Assistant pin | When the user who pinned it can | Only when the pin allows it and that user can operate | No |
 | Holder of the subsystem permission | Yes | Yes | Yes, through that permission |
 
 **Public control** is off by default and sits beside **Public dashboard** in the
@@ -300,6 +301,29 @@ API key write permission and view access to the dashboard.
 `GET /api/api_keys/{id}/value` shows a render key's value again. It works only
 for render keys, only for their owner, and only when signed in, never with
 another key.
+
+## Home Assistant pin keys
+
+Pinning a dashboard to a Home Assistant sidebar from its Share page gives the
+pin a key, so the pin opens without signing in to Karakuri.
+
+- A pin key opens that dashboard's embedded view, its live values, and its
+  uploaded files, and nothing else. It signs nobody in, opens no render
+  address, and counts as no credential for the API.
+- It shows what the user who pinned it may see, and only while they can view
+  the dashboard as its owner, through a share, or because it is public. The
+  dashboard manage permission does not count.
+- It operates the dashboard only when the pin allows operation and the user who
+  pinned it may operate the dashboard. Presses appear in the activity log under
+  the key and that user.
+- A page opened with a pin key ignores any Karakuri session in the same
+  browser, so any site may show it in a frame without reaching that session.
+- Every other Karakuri page, including sign-in and the Flows entry a Home
+  Assistant connection pins, may be shown in a frame only by a trusted address:
+  one in `security.frame_origins`, or one a running Home Assistant connection
+  reports. Any other site is refused.
+- Anyone who can open the pin can copy its address. Unpinning, deleting the key
+  under **Settings → API Keys**, or deleting the dashboard stops it.
 
 ## Uploaded files
 

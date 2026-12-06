@@ -107,6 +107,13 @@ input, select, textarea {
   border-radius: 8px;
 }
 
+/* A disabled button must read as unavailable, not as one that ignores clicks. */
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: none;
+}
+
 .btn-sm {
   padding: 0.3rem 0.65rem;
   font-size: 0.75rem;

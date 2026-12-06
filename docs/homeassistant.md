@@ -18,11 +18,100 @@ Each time the connection signs in, including after a reconnect, it reads the
 registries described below before it reports the state changes it missed, so
 area and label triggers place those changes correctly.
 
-## Open Karakuri from the sidebar
+## Pin a Karakuri dashboard
 
-Use **Custom Sidebar** to put a **Karakuri Flows** shortcut directly below
-**Settings**. The shortcut opens Karakuri's flow list in a new tab. Follow the
-plugin's installation and configuration guides for your Home Assistant version.
+Use a Home Assistant connection whose access token belongs to a Home Assistant
+administrator. In Karakuri's server configuration, set `server.base_url` to the
+address your browser uses for Karakuri, including the scheme and any non-default
+port, then restart Karakuri.
+
+```yaml
+server:
+  base_url: https://karakuri.example.com
+```
+
+1. Deploy the dashboard in Karakuri and open its **Share** page.
+2. Under **Home Assistant sidebar**, select the connection for that instance.
+   You need admin access to both the connection and the dashboard, and the
+   dashboard has to be yours or shared with you. Set the sidebar title and
+   choose or type a Material Design icon such as `mdi:home`. You can also limit
+   sidebar visibility to Home Assistant administrators.
+3. Leave **Let people operate controls from Home Assistant** off for a pin that
+   only shows readings. Turn it on to let people press switches and buttons
+   from the pin. You can turn it on only if you may operate the dashboard
+   yourself.
+4. Select **Pin to Home Assistant**. The new entry appears in the Home
+   Assistant sidebar. Use **Update pin** to change its settings or **Unpin**
+   to remove it. Unpin a dashboard before deleting it in Karakuri.
+
+The pin opens the dashboard without signing in to Karakuri. It shows what you
+can see on the dashboard, and presses made through it act as you and appear in
+the activity log under the pin's key. If you lose access to the dashboard, the
+pin stops opening it. If you can no longer operate the dashboard, the pin shows
+readings only.
+
+Each pin has its own key, listed under **Settings → API Keys** as a Home
+Assistant pin. Anyone who can open the pin can copy its address and open the
+dashboard outside Home Assistant, so limit the pin to administrators if that
+matters. Unpinning, or deleting the key there, stops the address from working.
+When another administrator updates your pin, it is given a new key of theirs.
+
+Uploaded images and videos on a pinned dashboard load only when Karakuri is
+served over HTTPS. If Home Assistant uses HTTPS, Karakuri must use HTTPS too,
+because browsers refuse to show a plain HTTP page inside an HTTPS one.
+
+### Sign-in embed address
+
+The Share page also offers a sign-in embed address under **Sign-in embed
+address**, for a Home Assistant dashboard you set up yourself. It carries no
+key, so people sign in to Karakuri inside it and see what their own account
+allows. Home Assistant has to be at a trusted address to show it; see
+[Pages inside Home Assistant](#pages-inside-home-assistant).
+
+A pin made before pins had keys uses this address and keeps working while Home
+Assistant's address is trusted. Select **Update pin** to give it a key.
+
+## Show Karakuri Flows in the sidebar
+
+A Home Assistant connection can add a **Karakuri Flows** entry to the Home
+Assistant sidebar that shows Karakuri's flow list inside Home Assistant. Set
+`server.base_url` as described under
+[Pin a Karakuri dashboard](#pin-a-karakuri-dashboard) first, and use a
+connection whose access token belongs to a Home Assistant administrator.
+
+1. Under **Connections**, edit the Home Assistant connection. You need admin
+   access to the connection.
+2. Under **Home Assistant sidebar**, set the title and icon. The icon starts as
+   `mdi:transit-detour`, or as `karakuri:kuri`, Karakuri's mascot,
+   when Karakuri Assist is installed. Any Material Design icon works too.
+   **Visible only to Home Assistant administrators** is on by default.
+3. Select **Pin Flows to Home Assistant**. Use **Update sidebar entry** to change
+   it or **Unpin** to remove it.
+
+The entry carries no key. The first time someone opens it, they sign in to
+Karakuri inside it, and from then on it works as Karakuri does in its own tab.
+Browsers keep that sign-in separate from an ordinary Karakuri tab.
+
+Home Assistant on its own lists the entry with the other dashboards, above
+**Settings**, and opens it inside Home Assistant. With the
+[Karakuri Assist](https://github.com/grmrgecko/karakuri-assist) integration
+installed and set up, the connection's sidebar section adds two options, both
+on for a new pin:
+
+- **Show below Settings** moves the entry directly below **Settings**.
+- **Open in a new tab** opens Karakuri in its own tab instead of inside Home
+  Assistant.
+
+Reload Home Assistant in your browser after installing or updating Karakuri
+Assist.
+
+### With Custom Sidebar
+
+If you use **Custom Sidebar**, Karakuri Assist leaves the sidebar to it, and
+**Show below Settings** and **Open in a new tab** have no effect. Arrange the pinned `/karakuri-flows` entry
+with Custom Sidebar's `order` list, or add a separate shortcut that opens
+Karakuri's flow list in a new tab as shown below. Follow the plugin's
+installation and configuration guides for your Home Assistant version.
 [Installation](https://elchininet.github.io/custom-sidebar/installation) ·
 [Configuration file](https://elchininet.github.io/custom-sidebar/configuration/configuration-file)
 
@@ -48,38 +137,35 @@ order:
 
 Reload Home Assistant in your browser after saving the sidebar configuration.
 
-## Pin a Karakuri dashboard
+## Pages inside Home Assistant
 
-Use a Home Assistant connection whose access token belongs to a Home Assistant
-administrator. In Karakuri's server configuration, set the browser addresses for
-Karakuri and Home Assistant. Include the scheme and any non-default port, then
-restart Karakuri. Use a hostname for Home Assistant if it runs on IPv6.
+Karakuri lets a page show it in a frame only from a trusted address. A running
+Home Assistant connection trusts, without any configuration:
+
+- the origin of its base URL, and
+- the origins of the **External URL** and **Internal URL** set under
+  Home Assistant's **Settings → System → Network**.
+
+The connection's edit dialog lists the trusted addresses under **Home Assistant
+sidebar**. If your browser reaches Home Assistant at another address, such as a
+reverse proxy or remote access URL, add it to `security.frame_origins` and
+restart Karakuri:
 
 ```yaml
-server:
-  base_url: https://karakuri.example.com
 security:
-  home_assistant_origin: https://ha.example.com
+  frame_origins:
+    - https://ha.example.com
+    - https://remote.example.com
 ```
 
-1. Deploy the dashboard in Karakuri and open its **Share** page.
-2. Under **Home Assistant**, select the connection for that instance. You
-   need admin access to both the connection and the dashboard. Set the sidebar
-   title and choose or type a Material Design icon such as `mdi:home`.
-   You can also limit sidebar visibility to Home Assistant administrators.
-3. Select **Pin to Home Assistant**. The new entry appears in the Home
-   Assistant sidebar. Use **Update pin** to change its settings or **Unpin**
-   to hide it. Unpin a dashboard before deleting it in Karakuri.
+Each entry is a scheme and host with an optional port, without a path. Use a
+hostname for Home Assistant if it runs on IPv6. A trusted address can show
+every Karakuri page, including sign-in, so trust only addresses you control.
+Dashboard pins do not need a trusted address, because each carries its own key.
 
-If you previously created a pin by copying the embed URL, that Home Assistant
-dashboard is still managed separately. Unpinning in Karakuri controls the
-entry created from the Share page.
-
-Open the pin and sign in to Karakuri if prompted. Dashboard sharing and control
-permissions still apply. If Home Assistant uses HTTPS, the dashboard URL must
-also use HTTPS. Browsers can keep the embedded Karakuri session separate from
-an ordinary Karakuri tab. For authenticated media, use the same site for both
-services, such as `ha.example.com` and `karakuri.example.com` over HTTPS.
+If Home Assistant uses HTTPS, Karakuri must use HTTPS too, because browsers
+refuse to show a plain HTTP page inside an HTTPS one. Both sidebar forms warn
+when that applies.
 
 ## Areas, floors, devices, and labels
 

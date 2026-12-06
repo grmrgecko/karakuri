@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -75,6 +76,10 @@ type Server struct {
 	images         map[string][]byte
 	registries     map[string]any
 	unknown        map[string]bool
+	coreConfig     map[string]any
+	assistFeatures []string
+	dashboards     []map[string]any
+	lovelace       map[string]any
 }
 
 // Registry list commands the fake answers, by the registry name SetRegistry
@@ -103,6 +108,8 @@ func NewDetached(token string) *Server {
 		images:     make(map[string][]byte),
 		registries: make(map[string]any),
 		unknown:    make(map[string]bool),
+		coreConfig: make(map[string]any),
+		lovelace:   make(map[string]any),
 	}
 }
 
@@ -114,6 +121,100 @@ func (s *Server) SetRegistry(name string, records []map[string]any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.registries[name] = records
+}
+
+// SetConfig sets what get_config returns, such as external_url and internal_url.
+func (s *Server) SetConfig(cfg map[string]any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.coreConfig = cfg
+}
+
+// SetAssistFeatures installs a fake Karakuri Assist integration answering
+// karakuri_assist/info with the features; nil leaves it uninstalled.
+func (s *Server) SetAssistFeatures(features []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.assistFeatures = features
+}
+
+// Dashboards returns the storage dashboards as lovelace/dashboards/list
+// reports them.
+func (s *Server) Dashboards() []map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list := make([]map[string]any, 0, len(s.dashboards))
+	for _, dashboard := range s.dashboards {
+		list = append(list, maps.Clone(dashboard))
+	}
+	return list
+}
+
+// SetDashboardConfig stores a dashboard's saved configuration, as
+// lovelace/config/save does.
+func (s *Server) SetDashboardConfig(urlPath string, cfg map[string]any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lovelace[urlPath] = cfg
+}
+
+// DashboardConfig returns a dashboard's saved configuration, or nil.
+func (s *Server) DashboardConfig(urlPath string) any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lovelace[urlPath]
+}
+
+// handleLovelace answers the storage dashboard commands sidebar pins use. It
+// reports whether the command was one of them.
+func (s *Server) handleLovelace(client *clientConn, id int64, cmdType string, cmd map[string]any) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch cmdType {
+	case "lovelace/dashboards/list":
+		list := make([]map[string]any, 0, len(s.dashboards))
+		for _, dashboard := range s.dashboards {
+			list = append(list, maps.Clone(dashboard))
+		}
+		s.result(client, id, true, list, nil)
+	case "lovelace/dashboards/create":
+		dashboard := map[string]any{"id": fmt.Sprintf("dashboard_%d", len(s.dashboards)+1), "mode": "storage"}
+		for key, value := range cmd {
+			if key != "id" && key != "type" {
+				dashboard[key] = value
+			}
+		}
+		s.dashboards = append(s.dashboards, dashboard)
+		s.result(client, id, true, maps.Clone(dashboard), nil)
+	case "lovelace/dashboards/update":
+		for _, dashboard := range s.dashboards {
+			if dashboard["id"] != cmd["dashboard_id"] {
+				continue
+			}
+			for key, value := range cmd {
+				if key != "id" && key != "type" && key != "dashboard_id" {
+					dashboard[key] = value
+				}
+			}
+			s.result(client, id, true, maps.Clone(dashboard), nil)
+			return true
+		}
+		s.result(client, id, false, nil, map[string]any{"code": "not_found", "message": "Dashboard not found."})
+	case "lovelace/config":
+		urlPath, _ := cmd["url_path"].(string)
+		if cfg, ok := s.lovelace[urlPath]; ok {
+			s.result(client, id, true, cfg, nil)
+		} else {
+			s.result(client, id, false, nil, map[string]any{"code": "config_not_found", "message": "No config found."})
+		}
+	case "lovelace/config/save":
+		urlPath, _ := cmd["url_path"].(string)
+		s.lovelace[urlPath] = cmd["config"]
+		s.result(client, id, true, nil, nil)
+	default:
+		return false
+	}
+	return true
 }
 
 // UnknownCommand makes a command answer unknown_command, as a Home Assistant
@@ -485,7 +586,27 @@ func (s *Server) handleCommand(client *clientConn, cmd map[string]any) {
 		}
 	}
 
+	if s.handleLovelace(client, id, cmdType, cmd) {
+		return
+	}
+
 	switch cmdType {
+	case "karakuri_assist/info":
+		s.mu.Lock()
+		features := s.assistFeatures
+		s.mu.Unlock()
+		if features == nil {
+			s.result(client, id, false, nil, map[string]any{"code": "unknown_command", "message": "Unknown command."})
+			return
+		}
+		s.result(client, id, true, map[string]any{"features": features}, nil)
+
+	case "get_config":
+		s.mu.Lock()
+		cfg := maps.Clone(s.coreConfig)
+		s.mu.Unlock()
+		s.result(client, id, true, cfg, nil)
+
 	case "ping":
 		s.mu.Lock()
 		drop := s.dropPings

@@ -63,11 +63,12 @@ func canEditDashboard(ctx context.Context, d *models.Dashboard) bool {
 
 // canOperateDashboard reports whether the request may operate what a
 // dashboard shows, so the viewer draws controls only where a press would be
-// allowed. A render presses nothing. An editor holds the dashboard's own
-// subsystem permissions or a share that already operates it.
+// allowed. A render presses nothing, and a pin presses only what its key may.
+// An editor holds the dashboard's own subsystem permissions or a share that
+// already operates it.
 func canOperateDashboard(ctx context.Context, d *models.Dashboard) bool {
 	if middleware.RendersDashboard(ctx, d.ID) {
-		return false
+		return dashscope.EmbedOperates(middleware.GetRenderContext(ctx), d)
 	}
 	var userID uuid.UUID
 	if uc := middleware.GetUser(ctx); uc != nil {
@@ -1164,6 +1165,7 @@ func DashboardVersionRestoreHandler() usecase.Interactor {
 // RegisterDashboardRoutes registers dashboard CRUD, widget placement, and share endpoints.
 func RegisterDashboardRoutes(s *web.Service, bearerDoc func(http.Handler) http.Handler) {
 	registerDashboardHARoutes(s, bearerDoc)
+	registerHAFlowsPinRoutes(s, bearerDoc)
 	// Public and optionally-authenticated dashboard reads.
 	s.With(middleware.OptionalAuth()).
 		Method(http.MethodGet, "/dashboards",

@@ -56,6 +56,7 @@ import (
 	"github.com/grmrgecko/karakuri/pkg/integrations/openhab"
 	"github.com/grmrgecko/karakuri/pkg/mcpserver"
 	"github.com/grmrgecko/karakuri/pkg/memories"
+	"github.com/grmrgecko/karakuri/pkg/middleware"
 	"github.com/grmrgecko/karakuri/pkg/migrate"
 	"github.com/grmrgecko/karakuri/pkg/models"
 	"github.com/grmrgecko/karakuri/pkg/mq"
@@ -301,12 +302,13 @@ func (c *ServeCmd) Run() error {
 	// render job's token instead of a session: it holds no account, so its
 	// token is what answers the view check.
 	mq.WS.SetRenderScope(dashscope.AllowsRenderTopic)
+	// A Home Assistant pin key resolves the same way, to its deployed view.
 	mq.WS.SetRenderAuth(func(token string) (string, bool) {
-		job, err := models.FindRenderJobByRenderToken(token)
-		if err != nil {
+		rc := middleware.ResolveViewToken(token)
+		if rc == nil {
 			return "", false
 		}
-		return job.DashboardID.String(), job.Draft
+		return rc.DashboardID.String(), rc.Draft
 	})
 
 	// Dashboard notification endpoints raise alerts through the same command

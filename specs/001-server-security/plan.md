@@ -48,11 +48,13 @@ verification and token issuance; `pkg/permissions` resolves grants. `pkg/crypto`
 uses AES-256-GCM for encrypted settings. Unknown WebSocket topics are denied by
 `pkg/mq`; public dashboard exceptions use the scope contract in spec 007.
 Health and metrics behavior belongs to their handlers rather than UI routes.
-`security.home_assistant_origin` defaults to empty. Configuration loading rejects
-non-HTTP(S) origins, URL components, and wildcard hosts. Only the dedicated
-dashboard view at `/embed/dashboard/<uuid>` replaces the default frame denial
-with a CSP `frame-ancestors` directive containing the configured origin. This
-does not change any CORS or authentication settings.
+`security.frame_origins` defaults to empty, and the older
+`security.home_assistant_origin` is folded into it. Configuration loading rejects
+non-HTTP(S) origins, URL components, and wildcard hosts. SPA pages replace the
+default frame denial with a CSP `frame-ancestors` directive listing the trusted
+origins, which also include those running Home Assistant connections report; spec
+007 owns that policy and the keyed dashboard view's exception. This does not change
+any CORS or authentication settings.
 
 Both JWT kinds require the matching live session row. A refresh JWT carries a `gen`
 claim; refresh advances `sessions.refresh_generation` with a conditional update from

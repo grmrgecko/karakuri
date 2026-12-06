@@ -541,6 +541,10 @@
     <div class="flex items-center justify-center flex-1 text-text-muted">
       Loading dashboard...
     </div>
+  {:else if !dashboard && embedded && api.usesPageCredential()}
+    <div class="flex items-center justify-center flex-1 text-text-muted text-center p-4">
+      This pin no longer opens the dashboard. Pin it again from the dashboard's Share page in Karakuri.
+    </div>
   {:else if !dashboard && embedded && !$isAuthenticated}
     <Login stayOnPage />
   {:else if !dashboard}

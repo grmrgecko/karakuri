@@ -28,7 +28,9 @@ The server MUST authorize every operation. Dashboard scope MUST derive capabilit
 from the applicable layout. Ordinary subsystem permissions and explicit object-level
 public policy remain independent authorization paths. Anonymous control requires
 explicit public control policy; render credentials add only read capabilities scoped
-to one job and dashboard. These paths follow
+to one job and dashboard. A Home Assistant pin key adds its owner's view of one
+dashboard, and control only when the pin allows it and its owner may operate. These
+paths follow
 [feature 007](../../specs/007-dashboard-access-rendering/spec.md).
 Script nodes MUST retain their interpreter sandbox. Agent nodes run
 under the agent's OS account and MUST NOT be described as sandboxed. Enrollment
@@ -109,4 +111,4 @@ final change. Amend the constitution when a durable rule changes, explain why,
 and update affected overrides and plans. Use major versions for incompatible
 principle changes, minor versions for additions, and patch versions for wording.
 
-**Version**: 1.2.0 | **Ratified**: 2026-10-04 | **Last amended**: 2026-11-21
+**Version**: 1.3.0 | **Ratified**: 2026-10-04 | **Last amended**: 2026-12-06

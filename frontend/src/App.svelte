@@ -35,8 +35,9 @@
     if (isBrowserPrompt) return;
     // A render is not a session: the headless browser carries a token that
     // grants a view of one dashboard and nothing else, so asking who is signed
-    // in would only produce a 401 to render around.
-    if (!api.isRenderMode()) {
+    // in would only produce a 401 to render around. A pinned view is the same:
+    // its key names a dashboard, not a person.
+    if (!api.usesPageCredential()) {
       await auth.init();
     }
 

@@ -7,7 +7,12 @@
 render the same scoped view as images or documents. Let the render page list and
 generate API keys that only open one dashboard's render URLs, and put a chosen key
 into the copied render, embed, and schedule addresses. Let Home Assistant users
-pin live dashboard views and open the Karakuri flow list from its sidebar.
+pin live dashboard views and open the Karakuri flow list from its sidebar. A pin
+carries its own key, so it opens without signing in to Karakuri or setting a
+framing origin, and it may operate the dashboard when its pin allows that. A Home
+Assistant connection also pins the Flows page, framed like a dashboard pin, and
+Karakuri lets the addresses Home Assistant reports, plus a configured list, frame
+its signed-in pages.
 
 ## User scenarios and testing
 
@@ -85,27 +90,46 @@ with the job credential.
 
 ### User story 4: Open Karakuri from Home Assistant (Priority: P2)
 
-A Home Assistant administrator pins a deployed dashboard and provides a shortcut to flows.
+A Home Assistant administrator pins a deployed dashboard and the Flows page.
 
 **Independent test**: Pin a deployed dashboard as a Home Assistant Webpage dashboard
-and configure the Karakuri Flows sidebar shortcut.
+with `security.frame_origins` empty, open it from the sidebar in a browser that is
+not signed in to Karakuri, then pin Flows from the Home Assistant connection and
+open it from the sidebar.
 
 **Acceptance scenarios**:
 
-1. **Given** an allowed Home Assistant origin and a deployed dashboard, **When** the
-   dashboard administrator pins it from the Share page, **Then** Home Assistant
-   shows a sidebar entry with the chosen title, icon, and visibility. Opening it
-   shows the live deployed view with its normal Karakuri access rules.
-2. **Given** a Home Assistant sidebar configured with the Karakuri Flows shortcut,
-   **When** the user selects it below Settings, **Then** the Karakuri flow list opens
-   in a new tab.
-3. **Given** no framing opt-in or an unrelated ancestor origin, **When** it attempts
-   to frame the dashboard, **Then** the browser refuses to display it.
+1. **Given** a deployed dashboard, **When** the dashboard administrator pins it from
+   the Share page, **Then** Home Assistant shows a sidebar entry with the chosen
+   title, icon, and visibility. Opening it shows the live deployed view without a
+   Karakuri sign-in, as readings unless the pin allows operation.
+2. **Given** a running Home Assistant connection, **When** its administrator pins
+   Flows from the connection's settings, **Then** Home Assistant shows a sidebar
+   entry that frames the Karakuri flow list, which asks for a Karakuri sign-in the
+   first time and then works as it does in its own tab.
+3. **Given** a page whose origin is neither in `security.frame_origins` nor reported
+   by a running Home Assistant connection, **When** it frames any Karakuri page other
+   than a keyed dashboard view, **Then** the browser refuses to display it.
 4. **Given** a managed pin, **When** the dashboard administrator updates or unpins
-   it from Karakuri, **Then** Home Assistant updates or hides the same entry.
+   it from Karakuri, **Then** Home Assistant updates or hides the same entry, and
+   unpinning stops the pinned address from opening the dashboard anywhere.
 5. **Given** a disconnected connection or one without Home Assistant administrator
    credentials, **When** the administrator tries to pin, **Then** Karakuri reports
    the failure and leaves the request available to retry.
+6. **Given** a pin that allows operation, pinned by a user who may operate the
+   dashboard, **When** someone presses a control in the pinned view, **Then**
+   Karakuri performs it and the event log names the pin's key and its owner.
+7. **Given** a pin, **When** its owner loses view access to the dashboard, **Then**
+   the pinned view stops loading; **When** its owner keeps view access but loses
+   the right to operate, **Then** the pinned view shows readings only.
+8. **Given** a Home Assistant whose external or internal URL is set, **When** its
+   connection runs, **Then** Karakuri allows that origin to frame its pages without
+   configuration, and stops allowing it when the connection stops.
+9. **Given** Home Assistant with Karakuri Assist set up and no Custom Sidebar,
+   **When** Flows is pinned with its defaults, **Then** its entry sits directly below
+   Settings and selecting it opens Karakuri's flow list in a new browser tab while
+   Home Assistant stays where it was; **When** either option is turned off, **Then**
+   the entry keeps Home Assistant's position or opens inside Home Assistant.
 
 ### Edge cases
 
@@ -119,6 +143,10 @@ and configure the Karakuri Flows sidebar shortcut.
   bindings and render credentials.
 - A render key presented to an API route, a viewer page, or another dashboard's render
   URL authenticates nothing.
+- A pin key presented to another dashboard, an editing or account route, or a render
+  URL authenticates nothing, and it never signs anyone in.
+- A pinned view opened in a browser that is also signed in to Karakuri uses the pin
+  key alone, so it shows what the pin grants rather than what that person may do.
 
 ## Requirements
 
@@ -212,14 +240,66 @@ and configure the Karakuri Flows sidebar shortcut.
   draft layouts, and use existing Karakuri sign-in and dashboard access.
 - **FR-024**: A Home Assistant administrator MUST be able to pin and unpin the
   embedded view from Karakuri’s Share page using an existing Home Assistant connection.
-  The user MUST be able to choose the sidebar title, MDI icon and administrator-only
-  visibility, and update those choices without creating duplicates. The guide MUST
-  provide the sidebar configuration for a Karakuri Flows link directly below
-  Settings that opens the flow list in a new tab.
+  The user MUST be able to choose the sidebar title, MDI icon, administrator-only
+  visibility, and whether people may operate controls from the pin, which is off by
+  default, and update those choices without creating duplicates.
 - **FR-025**: Pin management MUST require dashboard admin, connection admin and
   permission to invoke connections. Karakuri MUST use the connection credentials
   server-side and preserve the dashboard's existing access checks. It MUST leave
   unrelated or manually configured Home Assistant dashboard entries alone.
+- **FR-026**: Pinning MUST create a pin key, an API key naming one dashboard and the
+  pinning user that holds no permissions, and save it in the pinned address as
+  `token`. A pin key MUST open only that dashboard's deployed embedded view, its
+  live updates, and its uploaded files, and only while its owner may view the
+  dashboard as its owner, through a share, or because it is public; the manage
+  permission does not count. It MUST grant control only when the pin allows
+  operation and its owner may operate the dashboard, and actions it takes MUST be
+  recorded under the key and its owner. Pinning MUST refuse operation for a user who
+  may not operate the dashboard and refuse a user who sees the dashboard only
+  through manage. Updating a pin MUST keep its key when the same user updates it and
+  replace it with one the updating user owns otherwise. Unpinning and deleting the
+  dashboard MUST delete the key.
+- **FR-027**: An embedded view opened with a pin key MUST ignore any Karakuri session
+  in the browser and MUST be allowed in a frame on any page, because the key is its
+  only credential. Pinning MUST NOT require any framing configuration.
+- **FR-028**: Pin keys MUST appear in the API key settings list marked as Home
+  Assistant pins, where deleting one stops its pin. The render page's key list MUST
+  omit them, and their values MUST NOT be revealed again.
+- **FR-029**: The Share page MUST present Home Assistant pinning and user and group
+  sharing as separately titled sections. When pinning is unavailable, it MUST show
+  why beside a visibly disabled pin control. The credential-free embed address MUST
+  sit inside the Home Assistant section as the sign-in alternative to pinning.
+- **FR-030**: Karakuri's pages other than a keyed dashboard view MUST be framed only
+  by trusted origins: those listed in `security.frame_origins`, the older
+  `security.home_assistant_origin`, and the origins of each running Home Assistant
+  connection's address and of the internal and external URLs Home Assistant reports.
+  With no trusted origin, every such page MUST refuse framing. A configured origin
+  MUST be an HTTP or HTTPS origin with a hostname or IPv4 address and no path,
+  wildcard, or second source; an invalid one MUST stop configuration loading. A
+  discovered address that is not such an origin MUST be skipped.
+- **FR-031**: A Home Assistant connection's administrator MUST be able to pin, update,
+  and unpin a Flows sidebar entry from the connection's settings, choosing its title,
+  MDI icon, and administrator-only visibility. The entry MUST frame
+  `server.base_url` + `/flows`, carry no credential, and use a reserved path and
+  marker so updates reuse it and an entry Karakuri did not make is never changed.
+  The settings MUST list the trusted frame origins and warn when Home Assistant is
+  reached over HTTPS while `server.base_url` is HTTP. A signed-in page shown in a
+  frame MUST keep its uploaded files loading over HTTPS without replacing the
+  browser's own Karakuri cookie.
+- **FR-032**: Karakuri Assist MUST report the sidebar features it provides through a
+  `karakuri_assist/info` WebSocket command, and the connection's Flows pin MUST offer
+  showing the entry below Settings and opening it in a new tab only when that command
+  reports each. Both options MUST default on for a new pin when reported, and each
+  choice MUST be saved in the pin's Home Assistant configuration. While Karakuri
+  Assist is set up, it MUST show the Flows entry directly below Settings and open it
+  in a new tab when the pin says so, without changing Home Assistant's own sidebar rendering, and MUST leave the
+  sidebar untouched whenever Custom Sidebar is loaded.
+- **FR-033**: The Flows pin's icon MUST default to `mdi:transit-detour`,
+  or to `karakuri:kuri` when Karakuri Assist reports `icon_kuri`. Karakuri Assist MUST
+  register the `karakuri` icon set, whose `kuri` icon is a single-color 24×24 Kuri in
+  the style of Material Design Icons. Saving a `karakuri:` icon MUST be refused when
+  Karakuri Assist does not report `icon_kuri`, and dashboard pins keep `mdi:` icons
+  only.
 
 ### Key entities
 
@@ -228,6 +308,8 @@ and configure the Karakuri Flows sidebar shortcut.
   file.
 - Render schedule: cron/timezone, enabled state, and stable latest-result identity.
 - Render key: an API key bound to one dashboard with no permissions.
+- Pin key: an API key bound to one dashboard with no permissions, owned by the user
+  who pinned it, that opens the dashboard's embedded view and may operate it.
 
 ## Success criteria
 
@@ -244,8 +326,13 @@ and configure the Karakuri Flows sidebar shortcut.
 - **SC-005**: A render key opens its private dashboard's render URL and schedule URL, and
   is refused by another dashboard's render URL and by every `/api` route in the fixture.
 
-- **SC-006**: A deployed dashboard opens from a Home Assistant sidebar pin and
-  keeps its existing access rules. The Karakuri Flows shortcut opens a separate tab.
+- **SC-006**: A deployed dashboard opens from a Home Assistant sidebar pin in a
+  browser not signed in to Karakuri, with no framing origin configured. The Flows
+  sidebar entry shows the flow list inside Home Assistant once its address is
+  trusted, and the same page is refused when framed by an untrusted origin.
+- **SC-007**: A pin key reads its dashboard and is refused by another dashboard, by
+  `/api/auth/me`, and by its dashboard's render URL. It operates a bound control
+  only when its pin allows operation, and an unpinned key opens nothing.
 
 ## Assumptions and scope
 
@@ -264,6 +351,20 @@ viewers.
 Render sockets are revalidated with every other socket, so a settled job's socket is
 closed, and unsharing or plugin unload withdraws existing subscriptions, as feature 001
 FR-016 states.
+
+A pinned view loads uploaded widget files through a cookie. Browsers send a cookie
+to a page framed by another site only when it is marked Secure, so those files load
+in a pin only when Karakuri is served over HTTPS. Anyone who can open a pin can copy
+its address, which opens the dashboard outside Home Assistant until it is unpinned.
+
+A trusted frame origin may frame every signed-in Karakuri page, so trusting Home
+Assistant's address extends Karakuri's clickjacking boundary to whatever runs at that
+address. Home Assistant has no sidebar entry that opens a new tab and keeps its bottom group
+for its own items, so placing the Flows entry below Settings or opening it in a new
+tab depends on Karakuri Assist's frontend module. That module follows Home
+Assistant's sidebar markup, so a Home Assistant release that changes the markup can
+return the entry to the dashboard list until the module is updated. The framed Flows page
+keeps its own sign-in, which browsers store separately for each framing site.
 
 ## References
 

@@ -170,6 +170,8 @@ archives:
         dst: homeassistant/custom_components/karakuri_assist
       - src: homeassistant/custom_components/karakuri_assist/translations/*.json
         dst: homeassistant/custom_components/karakuri_assist/translations
+      - src: homeassistant/custom_components/karakuri_assist/frontend/*.js
+        dst: homeassistant/custom_components/karakuri_assist/frontend
       - src: homeassistant/custom_components/karakuri_assist/brand/*.png
         dst: homeassistant/custom_components/karakuri_assist/brand
       - src: homeassistant/README.md
@@ -201,6 +203,8 @@ archives:
         dst: custom_components/karakuri_assist
       - src: homeassistant/custom_components/karakuri_assist/translations/*.json
         dst: custom_components/karakuri_assist/translations
+      - src: homeassistant/custom_components/karakuri_assist/frontend/*.js
+        dst: custom_components/karakuri_assist/frontend
       - src: homeassistant/custom_components/karakuri_assist/brand/*.png
         dst: custom_components/karakuri_assist/brand
       - src: homeassistant/README.md

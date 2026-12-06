@@ -14,6 +14,7 @@
     icon: string;
     require_admin: boolean;
     show_in_sidebar: boolean;
+    allow_operate: boolean;
   }
 
   const icons = [
@@ -26,10 +27,12 @@
   let title = $state('');
   let icon = $state(icons[0]);
   let requireAdmin = $state(false);
+  let allowOperate = $state(false);
   let pinned = $state(false);
   let busy = $state(true);
   let loaded = $state(false);
   let pinError = $state('');
+  let pinWarning = $state('');
   let error = $state('');
   let message = $state('');
   let base = $derived(`/dashboards/${id}/home-assistant`);
@@ -49,6 +52,7 @@
       title = pin?.title || dashboardName;
       icon = pin?.icon || icons[0];
       requireAdmin = pin?.require_admin ?? false;
+      allowOperate = pin?.allow_operate ?? false;
       pinned = pin?.show_in_sidebar ?? false;
       loaded = true;
     } catch (cause) {
@@ -60,9 +64,10 @@
 
   onMount(async () => {
     try {
-      const options = await api.get<{ connections: Target[]; pin_error?: string }>(base);
+      const options = await api.get<{ connections: Target[]; pin_error?: string; pin_warning?: string }>(base);
       targets = options.connections;
       pinError = options.pin_error || '';
+      pinWarning = options.pin_warning || '';
       if (targets.length === 1) {
         selected = targets[0].id;
         await loadPin();
@@ -79,11 +84,12 @@
     error = '';
     message = '';
     try {
-      const pin = await api.put<Pin>(pinPath, { title, icon, require_admin: requireAdmin });
+      const pin = await api.put<Pin>(pinPath, { title, icon, require_admin: requireAdmin, allow_operate: allowOperate });
       message = pinned ? 'Sidebar entry updated.' : 'Pinned to Home Assistant.';
       title = pin.title;
       icon = pin.icon;
       pinned = pin.show_in_sidebar;
+      allowOperate = pin.allow_operate;
     } catch (cause) {
       error = errorText(cause);
     } finally {
@@ -107,6 +113,11 @@
   }
 </script>
 
+{#if pinError}
+  <p class="pin-warning text-sm mb-3" role="note"><i class="la la-exclamation-triangle"></i> Pinning is unavailable: {pinError}</p>
+{:else if pinWarning}
+  <p class="pin-warning text-sm mb-3" role="note"><i class="la la-exclamation-triangle"></i> {pinWarning}</p>
+{/if}
 {#if targets.length > 0}
   <label class="block mb-3">
     <span class="block text-sm mb-1">Home Assistant connection</span>
@@ -141,6 +152,15 @@
       <input type="checkbox" bind:checked={requireAdmin} disabled={busy} />
       Visible only to Home Assistant administrators
     </label>
+    <label class="flex items-start gap-2 text-sm">
+      <input type="checkbox" class="mt-1" bind:checked={allowOperate} disabled={busy} />
+      <span>
+        Let people operate controls from Home Assistant
+        <span class="block text-xs text-text-muted">
+          Presses act as you. Anyone who can open the pin can copy its address, so leave this off unless the pin should control the house.
+        </span>
+      </span>
+    </label>
     <div class="flex flex-wrap gap-2">
       <button class="btn btn-primary" disabled={busy || !!pinError}>{pinned ? 'Update pin' : 'Pin to Home Assistant'}</button>
       {#if pinned}
@@ -152,6 +172,11 @@
   <button class="btn btn-secondary mb-2" onclick={loadPin}>Retry</button>
 {/if}
 {#if busy}<p class="text-sm" role="status">Waiting for Home Assistant…</p>{/if}
-{#if pinError}<p class="text-sm mb-2">{pinError}</p>{/if}
 {#if error}<p class="text-sm mb-2" role="alert">{error}</p>{/if}
 {#if message}<p class="text-sm mb-2" role="status">{message}</p>{/if}
+
+<style>
+  .pin-warning {
+    color: var(--theme-warning, #f9e2af);
+  }
+</style>

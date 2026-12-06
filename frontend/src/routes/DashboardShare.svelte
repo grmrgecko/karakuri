@@ -159,23 +159,37 @@
       <h1 class="text-2xl font-bold">Share "{dashboard.name}"</h1>
     </div>
 
-    {#if dashboard.deployed_version > 0}
-      <section class="mb-6">
-        <h2 class="text-sm font-medium mb-2">Home Assistant</h2>
+    <section class="card p-4 mb-6" aria-labelledby="share-ha-heading">
+      <h2 id="share-ha-heading" class="font-medium mb-1"><i class="la la-home"></i> Home Assistant sidebar</h2>
+      <p class="text-xs text-text-muted mb-4">
+        Pin this dashboard to a Home Assistant sidebar. The pin opens without signing in to Karakuri.
+      </p>
+      {#if dashboard.deployed_version > 0}
         <HomeAssistantPin {id} dashboardName={dashboard.name} />
-        <p class="text-sm mt-3 mb-2">Dashboard embed URL</p>
-        <div class="flex gap-2">
-          <input class="input min-w-0 flex-1" aria-label="Home Assistant dashboard URL" readonly value={embedURL} />
-          <button class="btn btn-secondary shrink-0" onclick={copyEmbedURL}>Copy URL</button>
-        </div>
-        <p class="text-sm mt-1" role="status">{embedCopyStatus}</p>
-      </section>
-    {/if}
+        <details class="mt-4">
+          <summary class="text-sm cursor-pointer">Sign-in embed address</summary>
+          <p class="text-xs text-text-muted mt-2 mb-2">
+            For a Home Assistant dashboard you set up yourself. Viewers sign in to Karakuri inside it, and Karakuri must allow your Home Assistant address to frame it.
+          </p>
+          <div class="flex gap-2">
+            <input class="input min-w-0 flex-1" aria-label="Sign-in embed address" readonly value={embedURL} />
+            <button class="btn btn-secondary shrink-0" onclick={copyEmbedURL}>Copy URL</button>
+          </div>
+          <p class="text-sm mt-1" role="status">{embedCopyStatus}</p>
+        </details>
+      {:else}
+        <p class="text-sm">Deploy this dashboard to pin it.</p>
+      {/if}
+    </section>
+
+    <section class="card p-4" aria-labelledby="share-people-heading">
+    <h2 id="share-people-heading" class="font-medium mb-1"><i class="la la-users"></i> Users and groups</h2>
+    <p class="text-xs text-text-muted mb-4">Share this dashboard with Karakuri users and groups, who open it signed in.</p>
 
     <!-- Current shares -->
     {#if shares.length > 0}
       <div class="mb-6">
-        <h2 class="text-sm font-medium mb-2 uppercase tracking-wide" style="color: var(--theme-subtext0, #a6adc8);">Current Shares</h2>
+        <h3 class="text-sm font-medium mb-2 uppercase tracking-wide" style="color: var(--theme-subtext0, #a6adc8);">Current Shares</h3>
         <div class="flex flex-col gap-2">
           {#each shares as share (share.id)}
             <div class="flex items-center justify-between p-3 rounded-lg"
@@ -207,8 +221,8 @@
     {/if}
 
     <!-- Add share form -->
-    <div class="card p-4">
-      <h2 class="text-sm font-medium mb-3">Add Share</h2>
+    <div>
+      <h3 class="text-sm font-medium mb-3">Add Share</h3>
       <div class="flex flex-col gap-3">
         <div>
           <label for="share-type" class="block text-xs mb-1">Share with</label>
@@ -279,6 +293,7 @@
         </div>
       </div>
     </div>
+    </section>
   {/if}
 </div>
 

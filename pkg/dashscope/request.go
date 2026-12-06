@@ -95,6 +95,13 @@ func CanOperate(dashboard *models.Dashboard, userID uuid.UUID) bool {
 	return canOperate(dashboard, userID, groupIDs)
 }
 
+// EmbedOperates reports whether a pin key's view may operate the dashboard:
+// the pin allows operation and the key's owner may operate it themselves.
+func EmbedOperates(rc *middleware.RenderContext, dashboard *models.Dashboard) bool {
+	return rc != nil && rc.Embed != nil && rc.Embed.Operate && rc.DashboardID == dashboard.ID &&
+		CanOperate(dashboard, rc.Embed.OwnerID)
+}
+
 // canOperate is the control policy. A viewer the owner deliberately shared
 // with at view level or above, directly or through a group, may operate what
 // the dashboard shows. A read share, an anonymous visitor, or an account that
@@ -126,12 +133,18 @@ func FromContext(ctx context.Context) *Scope {
 		userID = uc.UserID
 	}
 	// A render carries the same header every widget does; what it does not
-	// carry is an account, so its own grant answers the view check.
+	// carry is an account, so its own grant answers the view check. A pin key
+	// may also operate, while its owner may.
 	if rc := middleware.GetRenderContext(ctx); rc != nil && userID == uuid.Nil {
-		if d, err := models.LookupDashboard(ref); err == nil && d.ID == rc.DashboardID {
-			return ForRender(ref, rc.Draft)
+		d, err := models.LookupDashboard(ref)
+		if err != nil || d.ID != rc.DashboardID {
+			return nil
 		}
-		return nil
+		scope := ForRender(ref, rc.Draft)
+		if scope != nil && EmbedOperates(rc, d) {
+			scope.Control = true
+		}
+		return scope
 	}
 	return For(ref, userID)
 }

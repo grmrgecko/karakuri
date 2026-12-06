@@ -48,7 +48,7 @@ func APIKeyListHandler() usecase.Interactor {
 			if err != nil {
 				return apperrors.ErrValidation.WithMessage("invalid dashboard ID")
 			}
-			query = query.Where("dashboard_id = ?", id)
+			query = query.Where("dashboard_id = ? AND embed = ?", id, false)
 		}
 		var keys []*models.APIKey
 		if err := query.Order("created_at DESC").Find(&keys).Error; err != nil {

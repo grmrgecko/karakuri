@@ -45,8 +45,33 @@ export interface ScriptVerificationResult {
 // view. It is scoped to that path and holds what local storage already does.
 const MEDIA_COOKIE = 'karakuri_media';
 
-function setMediaCookie(token: string | null) {
+// inFrame reports whether another page shows this one in a frame, as a Home
+// Assistant sidebar entry does.
+function inFrame(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+// setMediaCookie mirrors the page's credential into MEDIA_COOKIE. A keyed
+// cookie holds a pin key, which must never replace the cookie this browser
+// uses for Karakuri itself.
+function setMediaCookie(token: string | null, framed = false, keyed = false) {
   if (typeof document === 'undefined') return;
+  // A framed page is sent only a cookie marked SameSite=None and Secure when
+  // the framing site is another site. Partitioned keeps it apart from the
+  // cookie this browser uses for Karakuri itself. Without HTTPS a framed page
+  // cannot hold one, so its uploaded files load only when the framing site is
+  // the same site.
+  if (framed && window.location.protocol === 'https:') {
+    document.cookie = token
+      ? `${MEDIA_COOKIE}=${encodeURIComponent(token)}; Path=/widget/; SameSite=None; Secure; Partitioned`
+      : `${MEDIA_COOKIE}=; Path=/widget/; Max-Age=0; SameSite=None; Secure; Partitioned`;
+    return;
+  }
+  if (keyed) return;
   const secure = window.location.protocol === 'https:' ? '; Secure' : '';
   document.cookie = token
     ? `${MEDIA_COOKIE}=${encodeURIComponent(token)}; Path=/widget/; SameSite=Strict${secure}`
@@ -57,6 +82,10 @@ class ApiClient {
   private baseUrl: string;
   private token: string | null = null;
   private renderMode = false;
+  // keyMode is an embedded view opened with a Home Assistant pin key. The key
+  // is the page's only credential: the stored session is never read or
+  // changed, so a page framing the view gains nothing from the browser.
+  private keyMode = false;
   private readonly embeddedDashboard: boolean;
   // refreshing is the refresh in flight, shared by every caller that needs
   // one at the same moment, such as a request's 401 and the socket's
@@ -66,8 +95,15 @@ class ApiClient {
 
   constructor(baseUrl = '/api') {
     this.baseUrl = baseUrl;
-    this.token = localStorage.getItem('access_token');
     this.embeddedDashboard = typeof window !== 'undefined' && window.location.pathname.startsWith('/embed/dashboard/');
+    const pinKey = this.embeddedDashboard ? new URLSearchParams(window.location.search).get('token') : null;
+    if (pinKey) {
+      this.token = pinKey;
+      this.keyMode = true;
+      setMediaCookie(pinKey, true, true);
+      return;
+    }
+    this.token = localStorage.getItem('access_token');
 
     // Render mode: the headless browser opens a dashboard with a render token
     // in the URL, because a page it navigates to cannot be handed a header.
@@ -81,7 +117,7 @@ class ApiClient {
         this.renderMode = true;
       }
     }
-    setMediaCookie(this.token);
+    setMediaCookie(this.token, inFrame());
   }
 
   // onTokenChange follows the access token, so the WebSocket can present a
@@ -97,15 +133,21 @@ class ApiClient {
     return this.renderMode;
   }
 
+  // usesPageCredential reports whether the page carries its own credential in
+  // its address, a render token or a pin key, so nobody signs in.
+  usesPageCredential(): boolean {
+    return this.renderMode || this.keyMode;
+  }
+
   setToken(token: string | null) {
-    if (this.renderMode) return;
+    if (this.renderMode || this.keyMode) return;
     this.token = token;
     if (token) {
       localStorage.setItem('access_token', token);
     } else {
       localStorage.removeItem('access_token');
     }
-    setMediaCookie(token);
+    setMediaCookie(token, inFrame());
     for (const listener of this.tokenListeners) listener(token);
   }
 
@@ -178,7 +220,7 @@ class ApiClient {
         }
         return this.unwrap(await retry.json());
       }
-      if (!hadSession || this.renderMode) {
+      if (!hadSession || this.usesPageCredential()) {
         // Nothing expired: a public dashboard reaching a gated endpoint is a
         // 401 the caller renders, never a reason to send the page to /login.
         // A render is the same case, with nobody to sign in.
@@ -240,7 +282,7 @@ class ApiClient {
   }
 
   private async tryRefreshOnce(): Promise<boolean> {
-    if (this.renderMode) return false;
+    if (this.usesPageCredential()) return false;
     const refreshToken = this.getRefreshToken();
     if (!refreshToken) return false;
 
@@ -306,7 +348,7 @@ class ApiClient {
       return fetch(`${this.baseUrl}${path}`, { ...init, headers });
     };
     let response = await send();
-    if (response.status === 401 && !this.renderMode && (await this.tryRefresh())) {
+    if (response.status === 401 && !this.usesPageCredential() && (await this.tryRefresh())) {
       response = await send();
     }
     return response;

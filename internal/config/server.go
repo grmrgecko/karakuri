@@ -50,7 +50,11 @@ type SecurityConfig struct {
 	RefreshExpiry int    `mapstructure:"refresh_expiry"`
 	BcryptCost    int    `mapstructure:"bcrypt_cost"`
 	EncryptionKey string `mapstructure:"encryption_key"`
-	// HomeAssistantOrigin allows this origin to frame deployed dashboard views.
+	// FrameOrigins lists browser origins, beyond those Home Assistant
+	// connections report, that may show Karakuri's pages in a frame.
+	FrameOrigins []string `mapstructure:"frame_origins"`
+	// HomeAssistantOrigin is the older single-origin form of FrameOrigins.
+	// Loading appends it to FrameOrigins.
 	HomeAssistantOrigin string `mapstructure:"home_assistant_origin"`
 	// MaxUploadSize bounds a single dashboard widget upload in bytes.
 	MaxUploadSize int64 `mapstructure:"max_upload_size"`
@@ -240,6 +244,7 @@ func setDefaults() {
 	viper.SetDefault("security.jwt_expiry", 3600)
 	viper.SetDefault("security.refresh_expiry", 86400)
 	viper.SetDefault("security.bcrypt_cost", 12)
+	viper.SetDefault("security.frame_origins", []string{})
 	viper.SetDefault("security.home_assistant_origin", "")
 	viper.SetDefault("security.encryption_key", "")
 	viper.SetDefault("security.max_upload_size", 1073741824)
@@ -334,14 +339,11 @@ func Load() error {
 	if err := viper.Unmarshal(&cfg); err != nil {
 		return fmt.Errorf("failed to unmarshal config: %w", err)
 	}
-	cfg.Security.HomeAssistantOrigin = strings.TrimSpace(cfg.Security.HomeAssistantOrigin)
-	if origin := cfg.Security.HomeAssistantOrigin; origin != "" {
-		origin = strings.TrimSuffix(origin, "/")
-		if !validHomeAssistantOrigin(origin) {
-			return errors.New("security.home_assistant_origin must be an HTTP or HTTPS origin using a hostname or IPv4 address, without a path, credentials, query, or fragment")
-		}
-		cfg.Security.HomeAssistantOrigin = origin
+	origins, err := frameOrigins(cfg.Security.FrameOrigins, cfg.Security.HomeAssistantOrigin)
+	if err != nil {
+		return err
 	}
+	cfg.Security.FrameOrigins = origins
 
 	cfg.applyDerivedDefaults()
 
@@ -351,17 +353,48 @@ func Load() error {
 
 var frameOriginPattern = regexp.MustCompile(`^https?://[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.?(?::([0-9]+))?$`)
 
-// validHomeAssistantOrigin checks that an origin is safe to use in frame-ancestors.
-func validHomeAssistantOrigin(origin string) bool {
+// FrameOrigin normalizes an origin for use in frame-ancestors. It reports
+// false for anything but an HTTP or HTTPS origin with a hostname or IPv4
+// address, so a value can never widen the policy with a wildcard, a path, or a
+// second source.
+func FrameOrigin(origin string) (string, bool) {
+	origin = strings.TrimSuffix(strings.TrimSpace(origin), "/")
 	parts := frameOriginPattern.FindStringSubmatch(origin)
 	if parts == nil {
-		return false
+		return "", false
 	}
-	if parts[1] == "" {
-		return true
+	if parts[1] != "" {
+		port, err := strconv.ParseUint(parts[1], 10, 16)
+		if err != nil || port == 0 {
+			return "", false
+		}
 	}
-	port, err := strconv.ParseUint(parts[1], 10, 16)
-	return err == nil && port > 0
+	return strings.ToLower(origin), true
+}
+
+// frameOrigins validates security.frame_origins and appends the older
+// security.home_assistant_origin, dropping blanks and duplicates.
+func frameOrigins(configured []string, homeAssistant string) ([]string, error) {
+	origins := []string{}
+	seen := map[string]bool{}
+	for i, raw := range append(configured, homeAssistant) {
+		if strings.TrimSpace(raw) == "" {
+			continue
+		}
+		origin, ok := FrameOrigin(raw)
+		if !ok {
+			setting := "security.frame_origins"
+			if i == len(configured) {
+				setting = "security.home_assistant_origin"
+			}
+			return nil, fmt.Errorf("%s: %q must be an HTTP or HTTPS origin using a hostname or IPv4 address, without a path, credentials, query, or fragment", setting, raw)
+		}
+		if !seen[origin] {
+			seen[origin] = true
+			origins = append(origins, origin)
+		}
+	}
+	return origins, nil
 }
 
 // applyDerivedDefaults fills in paths that depend on the data directory

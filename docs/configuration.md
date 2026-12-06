@@ -49,7 +49,8 @@ encrypted with it, so changing it later makes them unreadable.
 | security | jwt_expiry | 3600 | How long a sign-in token lasts (seconds). |
 | security | refresh_expiry | 86400 | How long a session stays signed in without activity (seconds). |
 | security | bcrypt_cost | 12 | Password hashing cost. |
-| security | home_assistant_origin | empty | Home Assistant browser origin allowed to embed deployed dashboards, such as `https://ha.example.com`. |
+| security | frame_origins | empty | Browser origins allowed to show Karakuri's pages in a frame, such as `https://ha.example.com`, as a list or a comma-separated `KARAKURI_SECURITY_FRAME_ORIGINS`. Running Home Assistant connections add their own addresses, so this is needed only for other addresses. See [Home Assistant](homeassistant.md#pages-inside-home-assistant). |
+| security | home_assistant_origin | empty | Older single-origin form of `frame_origins`, still accepted and added to it. |
 | security | encryption_key | generated | Encrypts connection credentials. |
 | security | max_upload_size | 1073741824 | Largest file one dashboard widget upload may be (bytes). |
 | logging | level | info | `debug`, `info`, `warn`, or `error`. |

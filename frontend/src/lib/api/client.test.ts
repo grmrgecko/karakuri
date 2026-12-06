@@ -16,16 +16,23 @@ const storage = vi.hoisted(() => {
 
 import { api } from './client';
 
+// A Home Assistant pin opens the embedded view with its key in the address.
+// The key must be the page's only credential: a page framing the view must
+// not reach the browser's own Karakuri session, nor replace it.
 describe('embedded dashboard credentials', () => {
-  it('ignores credentials supplied in the embed URL', async () => {
+  it('uses a pin key from the embed URL and leaves the stored session alone', async () => {
     vi.resetModules();
     storage.items.clear();
+    storage.items.set('access_token', 'signed-in');
     storage.page.location.pathname = '/embed/dashboard/9074196b-59d9-42f5-9ca9-9bc5c977f071';
-    storage.page.location.search = '?token=not-a-session';
+    storage.page.location.search = '?token=kk_pin';
     try {
       const { api: embeddedApi } = await import('./client');
-      expect(embeddedApi.getToken()).toBeNull();
-      expect(embeddedApi.isRenderMode()).toBe(false);
+      expect(embeddedApi.getToken(), 'the pin key is the credential, not the stored session').toBe('kk_pin');
+      expect(embeddedApi.usesPageCredential(), 'nobody signs in to a pinned view').toBe(true);
+      expect(embeddedApi.isRenderMode(), 'a pinned view is not a photograph').toBe(false);
+      embeddedApi.setToken('other');
+      expect(storage.items.get('access_token'), 'a pinned view never writes the stored session').toBe('signed-in');
     } finally {
       storage.page.location.pathname = '/';
       storage.page.location.search = '';

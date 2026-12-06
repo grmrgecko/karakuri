@@ -3,40 +3,53 @@ package http
 import (
 	nethttp "net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/grmrgecko/karakuri/pkg/middleware"
 	"github.com/stretchr/testify/assert"
 )
 
-// TestDashboardFrameHeaders verifies that only the dedicated view can be framed.
-func TestDashboardFrameHeaders(t *testing.T) {
+// TestFrameHeaders verifies who may frame Karakuri's pages: any page for a
+// keyed dashboard view, and only the trusted origins for everything else,
+// including the Flows page a Home Assistant sidebar entry shows.
+func TestFrameHeaders(t *testing.T) {
 	const origin = "https://ha.example.com:8123"
+	const both = origin + " http://10.0.0.5:8123"
 	const id = "9074196b-59d9-42f5-9ca9-9bc5c977f071"
+	const anyPage = "http: https:"
 	for _, tc := range []struct {
-		path   string
-		origin string
-		allow  bool
+		path    string
+		trusted []string
+		// ancestors is the frame-ancestors source list, empty when framing is denied.
+		ancestors string
 	}{
-		{"/embed/dashboard/" + id, origin, true},
-		{"/embed/dashboard/" + id + "?view=draft", origin, true},
-		{"/embed/dashboard/" + id, "", false},
-		{"/embed/dashboard/" + id + "/edit", origin, false},
-		{"/embed%2Fdashboard/" + id, origin, false},
-		{"/embed/dashboard/slug", origin, false},
-		{"/dashboard/" + id, origin, false},
-		{"/flows", origin, false},
-		{"/login", origin, false},
+		{"/embed/dashboard/" + id, []string{origin}, origin},
+		{"/embed/dashboard/" + id + "?view=draft", []string{origin}, origin},
+		{"/embed/dashboard/" + id, nil, ""},
+		{"/embed/dashboard/" + id + "?token=kk_pin", nil, anyPage},
+		{"/embed/dashboard/" + id + "?token=kk_pin", []string{origin}, anyPage},
+		{"/embed/dashboard/" + id + "?token=", nil, ""},
+		{"/embed/dashboard/" + id + "/edit?token=kk_pin", nil, ""},
+		{"/embed/dashboard/" + id + "/edit?token=kk_pin", []string{origin}, origin},
+		{"/embed%2Fdashboard/" + id + "?token=kk_pin", nil, ""},
+		{"/embed/dashboard/slug?token=kk_pin", nil, ""},
+		{"/dashboard/" + id + "?token=kk_pin", nil, ""},
+		{"/flows", nil, ""},
+		{"/flows", []string{origin}, origin},
+		{"/flows", []string{origin, "http://10.0.0.5:8123"}, both},
+		{"/login", []string{origin}, origin},
 	} {
-		t.Run(tc.path+" origin="+tc.origin, func(t *testing.T) {
-			h := middleware.SecurityHeaders(dashboardFrameHeaders(tc.origin, nethttp.HandlerFunc(func(w nethttp.ResponseWriter, _ *nethttp.Request) {
+		t.Run(tc.path+" trusted="+strings.Join(tc.trusted, ","), func(t *testing.T) {
+			trusted := func() []string { return tc.trusted }
+			h := middleware.SecurityHeaders(frameHeaders(trusted, nethttp.HandlerFunc(func(w nethttp.ResponseWriter, _ *nethttp.Request) {
 				w.WriteHeader(nethttp.StatusOK)
 			})))
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, httptest.NewRequest(nethttp.MethodGet, tc.path, nil))
-			if tc.allow {
+			if tc.ancestors != "" {
 				assert.Empty(t, rec.Header().Get("X-Frame-Options"))
-				assert.Equal(t, "frame-ancestors "+origin, rec.Header().Get("Content-Security-Policy"))
+				assert.Equal(t, "frame-ancestors "+tc.ancestors, rec.Header().Get("Content-Security-Policy"))
 			} else {
 				assert.Equal(t, "DENY", rec.Header().Get("X-Frame-Options"))
 				assert.Empty(t, rec.Header().Get("Content-Security-Policy"))

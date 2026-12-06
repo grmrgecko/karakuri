@@ -32,7 +32,7 @@ security:
   jwt_expiry: 3600
   refresh_expiry: 86400
   bcrypt_cost: 12
-  home_assistant_origin: ""
+  frame_origins: []
   encryption_key: "%s"
   max_upload_size: 1073741824
 
@@ -175,7 +175,7 @@ security:
   jwt_expiry: 3600
   refresh_expiry: 86400
   bcrypt_cost: 12
-  home_assistant_origin: ""
+  frame_origins: []
   encryption_key: "%s"
   max_upload_size: 1073741824
 

@@ -13,6 +13,10 @@ export interface APIKey {
   /** dashboard_id makes a render key, which opens only that dashboard's render URLs. */
   dashboard_id?: string;
   dashboard_name?: string;
+  /** embed marks a dashboard key as a Home Assistant pin key for its embedded view. */
+  embed?: boolean;
+  /** operate says a pin key may operate its dashboard. */
+  operate?: boolean;
 }
 
 export interface CreateAPIKeyResponse extends APIKey {

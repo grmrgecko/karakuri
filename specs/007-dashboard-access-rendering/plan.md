@@ -116,25 +116,128 @@ authenticated WebSocket session and Home Assistant stores the pin. A UUID-based
 reserved path and marker identify managed content. The driver creates the dashboard
 hidden, saves the webpage strategy, and then enables sidebar visibility. Retrying
 resumes a hidden entry bearing its pending marker at the reserved path. Updates use the same dashboard,
-and unpinning only hides it. The embed URL comes from server configuration.
-No new credential, database record, or migration is needed.
+and unpinning only hides it. The embed URL comes from `server.base_url`.
+
+Pins carry a pin key (FR-026 to FR-028): an `APIKey` row with `dashboard_id` set
+and `embed` true, plus `operate`. `IsRenderKey` excludes it, so render URLs, the
+render page's key list, and value reveal never treat it as a render key. The pinned
+address is `/embed/dashboard/<uuid>?token=<key>`, and Home Assistant stores it, so
+Karakuri finds a pin's key by reading the pin's address back and resolving its
+token; no other record links them. Saving a pin reuses that key when the caller
+owns it, updating `operate`, and otherwise creates a key for the caller, saves the
+pin with it, and deletes the old key. A failed save deletes the new key. Unpinning
+deletes the key before hiding the entry, so a retry after a failed hide still hides
+it. `Dashboard.Delete` already removes every key naming the dashboard.
+
+`OptionalAuth` resolves a pin key into a `RenderContext` for its dashboard with an
+`Embed` grant naming the key, its owner, and `operate`. It never yields a
+`UserContext`, and `Auth` refuses it, so only routes that already honour a render
+token's view of one dashboard admit it: the dashboard reads, live data routes,
+uploads, charts, and variables. Resolution requires
+`models.CanAccessDashboard(read)` for the owner, which counts ownership, shares,
+and public dashboards but not the manage permission. `dashscope.FromContext` gives
+the render scope `Control` when the grant's `operate` is set and
+`dashscope.CanOperate` holds for the owner, and `canOperateDashboard` reports the
+same to the viewer. The request's event actor is the key and its owner. The
+WebSocket render resolver in `serve.go` accepts the same key, so revalidation
+closes a pinned socket within one pass of unpinning or of the owner losing access.
+
+`frameHeaders` in `pkg/http/router.go` wraps every SPA page. It allows
+`frame-ancestors http: https:` on `/embed/dashboard/<uuid>` when the request carries a
+`token` query parameter, and otherwise the trusted origins from
+`api.TrustedFrameOrigins`, removing `X-Frame-Options`; with no trusted origin the
+`DENY` from `SecurityHeaders` stands. Trusted origins (FR-030) are
+`security.frame_origins`, into which configuration loading folds the older
+`security.home_assistant_origin` after `config.FrameOrigin` validates and lowercases
+each, plus `homeassistant.FrameOrigins()`. The Home Assistant driver records its
+connection address's origin on `Start`, adds the origins of `external_url` and
+`internal_url` from `get_config` after each authenticated session, and forgets them on
+`Stop`; a discovery finishing after `Stop` records nothing. Addresses
+`config.FrameOrigin` refuses, such as IPv6 hosts, are skipped. A keyed page holds no ambient credential:
+the SPA's API client takes the URL token in key mode, never reads or writes the
+stored session or refresh token, skips `auth.init`, and treats a 401 as the pin no
+longer opening rather than a reason to sign in. In key mode it sets the media
+cookie only over HTTPS, as `SameSite=None; Secure; Partitioned`, so the framed
+page's uploads authenticate without replacing the first-party cookie.
+
+The Share page splits into a Home Assistant card, holding the pin form, its
+operation checkbox, and the credential-free embed address, and a users and groups
+card. The pin options endpoint reports a blocking reason only for
+`server.base_url`; the pin form shows it in a warning beside a disabled button. It
+also reports a non-blocking warning when `server.base_url` is HTTP and a trusted
+origin is HTTPS, since the browser refuses that frame.
+
+The Flows pin (FR-031) shares the driver's managed-page code with dashboard pins: a
+`managedPage` names the reserved path, pending title, marker key and value saved beside
+the iframe strategy, and the path the framed address must end with. Dashboard pins
+use `karakuri-<uuid>` with `karakuri_dashboard_id`; Flows uses `karakuri-flows` with
+`karakuri_page: flows` and `server.base_url` + `/flows`. The Flows address carries no
+key, because the editor needs a full account; the framed SPA signs in with its own
+stored session, which the browser partitions per framing site. The routes are
+`GET|PUT|DELETE /api/connections/{id}/home-assistant/flows-pin`, behind
+`api:connections:write` and connection admin; `GET` also returns the trusted origins
+and the same error and warning as dashboard pins. The connection's edit dialog shows
+the form for an enabled Home Assistant connection the caller administers. A framed
+signed-in page sets the media cookie `SameSite=None; Secure; Partitioned` over HTTPS,
+like a keyed view, so it never replaces the first-party cookie.
+
+Karakuri Assist (FR-032) registers `/karakuri_assist/karakuri-sidebar.js` as a frontend
+extra module, versioned by the integration version, and a `karakuri_assist/info`
+command answering `{"features": ["sidebar_bottom", "sidebar_new_tab", "icon_kuri"]}`. The driver's
+`AssistFeatures` reads it and treats `unknown_command` as none, so older integrations
+offer nothing. The Flows pin's `GET` returns `assist_features`, and `PUT` refuses
+`below_settings` unless `sidebar_bottom` is reported and `new_tab` unless
+`sidebar_new_tab` is. The settings form turns each reported option on for a new pin.
+A pin saved with either stores `karakuri_below_settings: true` or
+`karakuri_new_tab: true` beside its strategy; `findPage` reads them back, and a save
+writes the configuration only when the address or a flag changes. With neither flag,
+the module withdraws its row and Home Assistant's own row stays. The module
+finds `ha-sidebar` through the app's shadow roots, hides `#sidebar-panel-karakuri-flows`
+and its tooltip with a style in the sidebar's shadow root, and inserts its own
+`ha-list-item-button` after `#sidebar-config`, or first in the fixed navigation for
+people without Settings, or after the hidden row when only `new_tab` is set. It reads the pin's `lovelace/config` once per panel record,
+which Karakuri's save replaces, and shows nothing until it has, so the row never
+switches mode under the pointer. A new-tab row links to the stored address with
+`target="_blank"`. It re-applies on sidebar mutations, on `location-changed`, and
+every two seconds to find a replaced sidebar, and withdraws its row and style
+whenever `window.CustomSidebar` exists or the inline extra module loader names
+`custom-sidebar`, or when Home Assistant does not render the pin.
+
+Home Assistant accepts any `prefix:name` icon over the WebSocket and draws a prefix
+other than `mdi` from `window.customIcons`, so the pin names `karakuri:kuri` and the
+module registers `customIcons.karakuri` (FR-033). The `kuri` path is one `nonzero`
+path, since `ha-svg-icon` sets no fill rule: hair, face outline, key, gear, and cable
+run clockwise, and the face interior and gear hub counterclockwise, with the eyes and
+smile clockwise inside the face. An `ha-icon` that rendered before the set existed
+marks itself legacy and never retries, so each pass resets any legacy `karakuri:` icon
+in the sidebar. The Flows pin endpoint accepts `mdi:` and `karakuri:` icons and refuses
+`karakuri:` without `icon_kuri`.
+
 The dashboard share page supplies a stable `/embed/dashboard/<uuid>` address
 without a token. The SPA mounts the existing deployed dashboard view without
 navigation, ignores draft selection and URL credentials there, and asks the
 viewer to sign in to Karakuri if a dashboard is unavailable anonymously.
 Karakuri checks access with the same API and live subscriptions as a direct
 visit. An undeployed dashboard displays an unavailable message. Removing a pin
-only changes Home Assistant's dashboard settings. The flow shortcut uses Custom
-Sidebar's fixed bottom group and external link target. Home Assistant owns both
-placements. No database, identity, or credential format changes.
+only changes Home Assistant's dashboard settings. Home Assistant renders every
+sidebar entry as an internal link, so neither pin can open a new tab or sit below
+Settings.
 
 ## Constitution check
 
 - Keep the authorization and failure boundaries described above explicit.
 - Route authoring through shared operations and preserve draft/deployment separation
   where applicable.
-- This baseline adds no schema, wire, identity, or encryption-format migration. Future
-  changes must assess the affected persistent state before implementation.
+- Pin keys add the `embed` and `operate` columns to `api_keys`, both defaulting to
+  false, so existing render and ordinary keys keep their meaning. Existing pins keep
+  their credential-free address and work as before until they are next updated,
+  which gives them a key. No identity or encryption format changes.
+- `security.frame_origins` is new and defaults to empty. An existing
+  `security.home_assistant_origin` keeps working and is folded into it, but now lets
+  that origin frame every signed-in page rather than only the credential-free embed
+  address. Home Assistant connections add their reported origins automatically, so an
+  upgraded installation with a running connection trusts Home Assistant's addresses
+  to frame Karakuri without a configuration change.
 - Use the component checks below and the service handoff checks in `AGENTS.md`.
 
 ## Verification
@@ -144,9 +247,19 @@ render job, and API tests check the authorization matrix, forbidden HA targets, 
 token lifecycle. Rendering changes require real Chromium previews at the requested
 viewport. UI sharing changes also need frontend checks and browser verification.
 
-For Home Assistant, verify configured and unconfigured framing headers, a logged-out
-private view, a deployed view opened in the Webpage dashboard, and removal from the
-sidebar. Verify the new-tab shortcut below Settings with Custom Sidebar enabled.
+For Home Assistant, verify configured and unconfigured framing headers, keyed embed
+framing, a logged-out private view, a deployed view opened from a pin with no framing
+origin, a press through a pin that allows operation and its refusal through one that
+does not, and that unpinning stops the pinned address. `TestPinKeyOpensOnlyItsEmbed`
+pins the key contract. `TestFrameHeaders`, `TestFrameOrigin`,
+`TestFrameOriginsKeepsTheOlderSetting`, `TestFrameOriginsFollowTheConnection`, and
+`TestFlowsPinLifecycle` pin trusted origins, discovery, and the Flows entry. In a
+browser, pin Flows from the connection, open it from the Home Assistant sidebar, sign
+in inside the frame, and confirm an untrusted page cannot frame `/flows`.
+`TestAssistFeatures` and the new tab and below Settings steps of
+`TestFlowsPinLifecycle` pin feature detection and the saved flags. In a browser with Karakuri Assist loaded, confirm the
+entry sits below Settings when the pin says so, keeps its position otherwise, opens
+a new tab or navigates in place as the pin says, and returns to Home Assistant's own row when Custom Sidebar is present.
 
 These are the acceptance checks for changes to this feature. They do not claim
 that every live scenario ran while the baseline documents were written.

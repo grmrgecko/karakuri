@@ -293,6 +293,7 @@ func (d *Driver) Start(ctx context.Context) error {
 	d.mu.Unlock()
 
 	d.setStatus(integrations.StateConnecting, "")
+	setFrameOrigins(runCtx, d.id, originsOf(d.cfg.BaseURL))
 	d.subscribeRegistryEvents()
 	go d.dispatchLoop(runCtx)
 	go d.supervise(runCtx)
@@ -313,6 +314,7 @@ func (d *Driver) Stop() {
 	if conn != nil {
 		_ = conn.Close(websocket.StatusNormalClosure, "shutting down")
 	}
+	setFrameOrigins(context.Background(), d.id, nil)
 	d.setStatus(integrations.StateDisabled, "")
 }
 
@@ -384,6 +386,7 @@ func (d *Driver) session(ctx context.Context) (bool, error) {
 	// Reestablish one server subscription per registered event type. Must run
 	// concurrently with the read loop, which delivers the command replies.
 	go d.resubscribe(sessCtx)
+	go d.discoverFrameOrigins(sessCtx)
 
 	err = d.readLoop(ctx, conn)
 	sessCancel()

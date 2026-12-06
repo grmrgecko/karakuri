@@ -12,6 +12,7 @@
   import Modal from '../../lib/components/Modal.svelte';
   import FormField from '../../lib/components/FormField.svelte';
   import ConfigForm from '../../lib/components/editor/ConfigForm.svelte';
+  import HomeAssistantFlowsPin from '../../lib/components/HomeAssistantFlowsPin.svelte';
   import type { FieldSpec } from '../../lib/stores/nodeCatalog';
   import { linkedDefault } from '../../lib/utils/linkedDefaults';
 
@@ -542,6 +543,11 @@
             </details>
           {/if}
         </div>
+      {/if}
+      <!-- The sidebar entry acts through the saved connection, so it appears
+           only once the connection exists, runs, and the caller administers it. -->
+      {#if editing && editing.kind === 'homeassistant' && editing.enabled && editing.access === 'admin'}
+        <HomeAssistantFlowsPin connectionId={editing.id} />
       {/if}
       {#if form.kind === 'ai' && config.provider === 'openai' && config.auth === 'chatgpt'}
         <div class="codex-login">

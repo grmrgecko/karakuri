@@ -24,9 +24,25 @@ const renderContextKey contextKeyType = "render"
 // render holds no account: its token is a viewer grant for one dashboard, for
 // as long as the job runs. The job selects the deployed layout or an editor's
 // draft preview. Nothing else on the instance answers it.
+//
+// A Home Assistant pin key resolves to the same grant with Embed set, since
+// the pinned page is likewise a view of one deployed dashboard that nobody
+// signs in to.
 type RenderContext struct {
 	Draft       bool
 	DashboardID uuid.UUID
+	Embed       *EmbedGrant
+}
+
+// EmbedGrant names the pin key behind an embedded view and the user whose
+// access it carries. Operate says the pin allows operation; the owner must
+// still be allowed to operate the dashboard.
+type EmbedGrant struct {
+	KeyID     uint
+	KeyName   string
+	OwnerID   uuid.UUID
+	OwnerName string
+	Operate   bool
 }
 
 // UserContext carries the authenticated user's identity through the request.
@@ -71,63 +87,85 @@ func extractToken(r *http.Request) string {
 
 // tryAPIKeyAuth looks up API key candidates by prefix and verifies the token
 // hash. On success it updates last-used and returns the authenticated user
-// context with the key's permission limit applied to ctx.
+// context with the key's permission limit applied to ctx. A pin key never
+// authenticates a user.
 func tryAPIKeyAuth(ctx context.Context, token string) (context.Context, *UserContext) {
 	uc, key := findAPIKey(token)
-	if uc == nil {
+	if uc == nil || key.IsPinKey() {
 		return ctx, nil
 	}
-	// A render key holds no permissions at all; a limited key holds the
-	// ones it lists that its user's roles also grant.
-	if key.IsRenderKey() {
-		ctx = auth.WithKeyLimit(ctx, nil)
-	} else if key.Limited {
-		ctx = auth.WithKeyLimit(ctx, key.Permissions)
-	}
-	return ctx, uc
+	return applyKeyLimit(ctx, key), uc
 }
 
-// findAPIKey resolves a bearer token to the key it is and its user.
+// applyKeyLimit restricts ctx to what an API key may use.
+func applyKeyLimit(ctx context.Context, key *models.APIKey) context.Context {
+	// A render key holds no permissions at all; a limited key holds the
+	// ones it lists that its user's roles also grant.
+	if key.IsRenderKey() || key.IsPinKey() {
+		return auth.WithKeyLimit(ctx, nil)
+	}
+	if key.Limited {
+		return auth.WithKeyLimit(ctx, key.Permissions)
+	}
+	return ctx
+}
+
+// findAPIKey resolves a bearer token to the key it is and its user. The user
+// context describes the key's owner; callers decide what a render or pin key
+// may do with it.
 func findAPIKey(token string) (*UserContext, *models.APIKey) {
-	if len(token) < 8 {
+	key, err := models.FindAPIKeyByToken(token)
+	if err != nil {
 		return nil, nil
 	}
-	prefix := token[:8]
-
-	keys, err := models.FindAPIKeyByPrefix(prefix)
-	if err != nil || len(keys) == 0 {
+	var user models.User
+	if err := db.DB.Where("id = ?", key.UserID).First(&user).Error; err != nil {
 		return nil, nil
 	}
 
-	for i := range keys {
-		key := &keys[i]
-		if !models.CheckTokenHash(key.KeyHash, token) {
-			continue
-		}
+	// Best-effort last-used update; failure is non-fatal.
+	_ = key.UpdateLastUsed()
 
-		// Reject expired keys.
-		if key.ExpiresAt != nil && key.ExpiresAt.Before(time.Now()) {
-			return nil, nil
-		}
-
-		var user models.User
-		if err := db.DB.Where("id = ?", key.UserID).First(&user).Error; err != nil {
-			return nil, nil
-		}
-
-		// Best-effort last-used update; failure is non-fatal.
-		_ = key.UpdateLastUsed()
-
-		return &UserContext{
-			UserID:            user.ID,
-			Username:          user.Username,
-			APIKeyID:          strconv.FormatUint(uint64(key.ID), 10),
-			APIKeyName:        key.Name,
-			RenderDashboardID: key.DashboardID,
-		}, key
+	uc := &UserContext{
+		UserID:     user.ID,
+		Username:   user.Username,
+		APIKeyID:   strconv.FormatUint(uint64(key.ID), 10),
+		APIKeyName: key.Name,
 	}
+	if key.IsRenderKey() {
+		uc.RenderDashboardID = key.DashboardID
+	}
+	return uc, key
+}
 
-	return nil, nil
+// pinKeyContext turns a pin key into the view grant it carries, while its
+// owner may still view the dashboard as owner, through a share, or because it
+// is public. The manage permission does not count, as for a render key.
+func pinKeyContext(uc *UserContext, key *models.APIKey) *RenderContext {
+	groups, err := models.GetUserGroupIDs(uc.UserID)
+	if err != nil {
+		return nil
+	}
+	ok, err := models.CanAccessDashboard(*key.DashboardID, uc.UserID, groups, models.DashboardAccessRead)
+	if err != nil || !ok {
+		return nil
+	}
+	return &RenderContext{DashboardID: *key.DashboardID, Embed: &EmbedGrant{
+		KeyID: key.ID, KeyName: key.Name, OwnerID: uc.UserID, OwnerName: uc.Username, Operate: key.Operate,
+	}}
+}
+
+// ResolveViewToken resolves a render job's token or a pin key into the
+// dashboard view it grants, for the WebSocket, which authenticates outside
+// this middleware.
+func ResolveViewToken(token string) *RenderContext {
+	if rc := tryRenderTokenAuth(token); rc != nil {
+		return rc
+	}
+	if uc, key := findAPIKey(token); key != nil && key.IsPinKey() {
+		return pinKeyContext(uc, key)
+	}
+	return nil
 }
 
 // tryRenderTokenAuth resolves a render job's token into the dashboard it
@@ -247,11 +285,19 @@ func optionalAuth(renderKeys bool) func(http.Handler) http.Handler {
 					}
 					ctx := context.WithValue(r.Context(), userContextKey, uc)
 					r = r.WithContext(ctx)
-				} else if ctx, uc := tryAPIKeyAuth(r.Context(), token); uc != nil {
+				} else if uc, key := findAPIKey(token); key != nil {
 					// Fall back to API key authentication. A render key is
-					// honoured only where the route asked for it.
-					if uc.RenderDashboardID == nil || renderKeys {
-						ctx = context.WithValue(ctx, userContextKey, uc)
+					// honoured only where the route asked for it. A pin key
+					// stays anonymous with a view of its dashboard, and its
+					// actions are recorded under the key.
+					if key.IsPinKey() {
+						if rc := pinKeyContext(uc, key); rc != nil {
+							r = r.WithContext(context.WithValue(r.Context(), renderContextKey, rc))
+							next.ServeHTTP(w, withActor(r, uc))
+							return
+						}
+					} else if uc.RenderDashboardID == nil || renderKeys {
+						ctx := context.WithValue(applyKeyLimit(r.Context(), key), userContextKey, uc)
 						r = r.WithContext(ctx)
 					}
 				} else if rc := tryRenderTokenAuth(token); rc != nil {
