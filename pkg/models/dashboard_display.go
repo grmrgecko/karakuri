@@ -50,10 +50,16 @@ type DashboardDisplay struct {
 	// PixelShift moves the whole surface by up to this many pixels in each
 	// axis every two minutes, spreading the wear of static content.
 	PixelShift int `json:"pixel_shift,omitempty" description:"Maximum burn-in shift in pixels, 0 to 16."`
+	// PhoneLayout rearranges the dashboard on a phone. Empty keeps the
+	// authored layout at every width; renders and embeds always do.
+	PhoneLayout string `json:"phone_layout,omitempty" enum:"stack" description:"Layout on a phone: stack shows widgets in one scrolling column; omit to keep the authored layout. Renders and embeds ignore it."`
 	// Variables are the dashboard's variables. Placement configuration names
 	// them as ${name}, and the options are what the layout grants.
 	Variables []DashboardVariable `json:"variables,omitempty" description:"Named variables placement configuration refers to as ${name}."`
 }
+
+// PhoneLayoutStack shows a dashboard's widgets in one column on a phone.
+const PhoneLayoutStack = "stack"
 
 // Variable types.
 const (
@@ -292,7 +298,7 @@ type IdleDim struct {
 
 // IsZero reports whether no display setting is set.
 func (d *DashboardDisplay) IsZero() bool {
-	return d == nil || (d.PageInterval == 0 && d.NightDim == nil && d.IdleDim == nil && d.PixelShift == 0 && len(d.Variables) == 0)
+	return d == nil || (d.PageInterval == 0 && d.NightDim == nil && d.IdleDim == nil && d.PixelShift == 0 && d.PhoneLayout == "" && len(d.Variables) == 0)
 }
 
 // WidgetDisplay holds a placement's visibility, animation, and appearance settings.

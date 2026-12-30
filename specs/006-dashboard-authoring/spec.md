@@ -144,7 +144,13 @@ screen size.
   appears follows the reader's access as the list API applies it.
 - **FR-023**: On narrow screens the editor MUST keep widget settings and toolbar
   actions reachable. Viewing a dashboard MUST preserve its grid, sections, pages,
-  regions and display settings at every width, including renders and embeds.
+  regions and display settings at every width unless its author turns on FR-024.
+- **FR-024**: An author MAY set `display.phone_layout` to `stack`. On screens up to
+  600 pixels wide the dashboard view MUST then show widgets in one scrolling column,
+  ordered by section or region, then row, then column, and MUST keep section folds,
+  pages, visibility, and access unchanged. Renders and embeds MUST ignore the
+  setting. It MUST be drafted and deployed with the other display settings, default
+  to off, and refuse any other value. Existing dashboards need no migration.
 
 ### Key entities
 

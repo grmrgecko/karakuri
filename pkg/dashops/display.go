@@ -98,6 +98,9 @@ func ValidateDisplay(d *models.DashboardDisplay) error {
 	if d.PixelShift < 0 || d.PixelShift > maxPixelShift {
 		return bad(fmt.Sprintf("display.pixel_shift must be 0 to %d pixels", maxPixelShift))
 	}
+	if d.PhoneLayout != "" && d.PhoneLayout != models.PhoneLayoutStack {
+		return bad("display.phone_layout must be stack or omitted")
+	}
 	if n := d.NightDim; n != nil {
 		if !clockRe.MatchString(n.From) || !clockRe.MatchString(n.To) {
 			return bad("display.night_dim from and to must be HH:MM times")

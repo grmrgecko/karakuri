@@ -67,6 +67,7 @@
   let settingsIdleAfter = $state(300);
   let settingsIdleLevel = $state(100);
   let settingsPixelShift = $state(0);
+  let settingsPhoneStack = $state(false);
   // Variables are edited as drafts; VariablesEditor owns their shape.
   let settingsVariables = $state<VariableDraft[]>([]);
 
@@ -724,6 +725,7 @@
     settingsIdleAfter = display.idle_dim?.after ?? 300;
     settingsIdleLevel = display.idle_dim?.level ?? 100;
     settingsPixelShift = display.pixel_shift ?? 0;
+    settingsPhoneStack = display.phone_layout === 'stack';
     settingsVariables = (display.variables ?? []).map(draftOf);
     settingsGridRows = dashboard.grid_rows;
     settingsGridCols = dashboard.grid_cols;
@@ -767,6 +769,7 @@
     if (settingsNightEnabled) display.night_dim = { from: settingsNightFrom, to: settingsNightTo, level: settingsNightLevel };
     if (settingsIdleEnabled) display.idle_dim = { after: settingsIdleAfter, level: settingsIdleLevel };
     if (settingsPixelShift > 0) display.pixel_shift = settingsPixelShift;
+    if (settingsPhoneStack) display.phone_layout = 'stack';
     const variables = settingsVariables.map(variableOf);
     if (variables.length > 0) display.variables = variables;
     try {
@@ -1891,6 +1894,11 @@
                   <input id="set-wpad" type="number" class="input w-full" bind:value={settingsWidgetPadding} min="0" max="64" />
                 </FormField>
               </div>
+              <label class="flex items-center gap-2">
+                <input type="checkbox" bind:checked={settingsPhoneStack} />
+                <span class="text-sm">Stack widgets in one column on phones</span>
+              </label>
+              <p class="hint" style="margin-top: -0.5rem;">Applies when the screen is 600 pixels wide or less. Renders, embeds, and Home Assistant pins keep this layout.</p>
 
             {:else if settingsTab === 'screen'}
               <p class="hint">

@@ -84,6 +84,7 @@ interface DashboardDisplay {
   night_dim?: { from: string; to: string; level: number } | null;
   idle_dim?: { after: number; level: number } | null;
   pixel_shift?: number;
+  phone_layout?: 'stack';
   variables?: DashboardVariable[];
 }
 

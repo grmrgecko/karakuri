@@ -133,3 +133,9 @@ shared design.
 Scope responsive toolbar and panel rules to the editor. Leave the dashboard
 surface and its measurements unchanged. Compare a small render and check editor
 controls at phone and desktop widths.
+
+`display.phone_layout` lives in the existing display JSON, so versions, export, and
+import carry it without a schema change. `phoneLayout.ts` orders and sizes the column
+and `DashboardView.svelte` draws it. Fit rows have no pixel height, so the column
+measures them against an 800 pixel panel. Test the ordering and heights, and check a
+stacked dashboard, its embed, and its render at 390 pixels wide.

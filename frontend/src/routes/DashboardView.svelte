@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { dashboards } from '../lib/stores/dashboards';
   import { themes } from '../lib/stores/themes';
   import { api } from '../lib/api/client';
@@ -8,6 +9,7 @@
   import { widgetRect, DEFAULT_ROW_HEIGHT } from '../lib/grid';
   import { computeRegions } from '../lib/dashboardLayout';
   import type { LayoutRegion } from '../lib/dashboardLayout';
+  import { PHONE_QUERY, phoneGroups, phoneHeight } from '../lib/phoneLayout';
   import { watchLive, watchConditionSources } from '../lib/dashboardLive';
   import {
     dimLevel,
@@ -50,7 +52,7 @@
   import RegionLayout from '../lib/components/RegionLayout.svelte';
   import DashboardAlerts from '../lib/components/DashboardAlerts.svelte';
   import Login from './Login.svelte';
-  import type { Condition, Dashboard, DashboardWidget, LiveState, ResolvedVariables } from '../lib/stores/dashboards';
+  import type { Condition, Dashboard, DashboardSection, DashboardWidget, LiveState, ResolvedVariables } from '../lib/stores/dashboards';
 
   let { id, embedded = false }: { id: string; embedded?: boolean } = $props();
 
@@ -70,6 +72,11 @@
 
   let scrolling = $derived(dashboard?.layout_mode === 'scroll');
   let regionMode = $derived(dashboard?.layout_mode === 'regions');
+
+  // Renders and embeds are often as narrow as a phone but show the authored
+  // layout, so only the app's own view stacks.
+  const phone = new MediaQuery(PHONE_QUERY);
+  let stacked = $derived(!rendering && !embedded && phone.current && dashboard?.display?.phone_layout === 'stack');
 
   let gridConfig = $derived(dashboard
     ? {
@@ -530,6 +537,17 @@
   {/if}
 {/snippet}
 
+{#snippet sectionHeader(section: DashboardSection, collapsed: boolean)}
+  <button class="section-header" onclick={() => toggleSection(section.id, collapsed)} aria-expanded={!collapsed}>
+    <i class="las {collapsed ? 'la-angle-right' : 'la-angle-down'}"></i>
+    <span class="section-title">{section.title}</span>
+    {#if collapsed}
+      {@const hidden = (dashboard?.widgets ?? []).filter((w) => w.section_id === section.id).length}
+      <span class="section-count">{hidden} widget{hidden === 1 ? '' : 's'}</span>
+    {/if}
+  </button>
+{/snippet}
+
 {#snippet regionCell(widget: DashboardWidget, _region: RegionId)}
   {@render widgetCell(widget, 'width:100%;height:100%;', true)}
 {/snippet}
@@ -564,8 +582,8 @@
       bind:clientWidth={containerWidth}
       bind:clientHeight={containerHeight}
       class="flex-1 relative"
-      class:overflow-y-auto={scrolling}
-      class:overflow-hidden={!scrolling}
+      class:overflow-y-auto={scrolling && !stacked}
+      class:overflow-hidden={!scrolling || stacked}
       style="background-color: var(--theme-base);"
     >
       <!-- The inner surface is what the widgets are positioned against: in the
@@ -573,9 +591,24 @@
            scrolls over it. -->
       <div
         class="relative surface"
-        style="{scrolling && layout ? `height:${layout.totalHeight}px;` : 'height:100%;'}transform:translate({shift.x}px,{shift.y}px);"
+        class:phone-stack={stacked}
+        style="{scrolling && layout && !stacked ? `height:${layout.totalHeight}px;` : 'height:100%;'}transform:translate({shift.x}px,{shift.y}px);"
       >
-        {#if regionMode}
+        {#if stacked}
+          <div class="phone-column" style="padding:{dashboard.padding ?? 8}px;gap:{dashboard.gap ?? 8}px;">
+            {#each phoneGroups(dashboard) as group (group.section?.id ?? '')}
+              {@const collapsed = group.section ? (collapsedOverride[group.section.id] ?? group.section.collapsed) : false}
+              {#if group.section}
+                <div class="phone-section">{@render sectionHeader(group.section, collapsed)}</div>
+              {/if}
+              {#if !collapsed}
+                {#each group.widgets as widget (widget.id)}
+                  {@render widgetCell(widget, `height:${phoneHeight(widget, dashboard, containerHeight)}px;flex-shrink:0;`, true)}
+                {/each}
+              {/if}
+            {/each}
+          </div>
+        {:else if regionMode}
           <RegionLayout
             widgets={dashboard.widgets ?? []}
             gridCols={dashboard.grid_cols}
@@ -588,18 +621,7 @@
           {#each layout.regions as region (region.id)}
             {#if region.section}
               <div style={sectionHeaderStyle(region)}>
-                <button
-                  class="section-header"
-                  onclick={() => toggleSection(region.section!.id, region.collapsed)}
-                  aria-expanded={!region.collapsed}
-                >
-                  <i class="las {region.collapsed ? 'la-angle-right' : 'la-angle-down'}"></i>
-                  <span class="section-title">{region.section.title}</span>
-                  {#if region.collapsed}
-                    {@const hidden = (dashboard.widgets ?? []).filter((w) => w.section_id === region.section!.id).length}
-                    <span class="section-count">{hidden} widget{hidden === 1 ? '' : 's'}</span>
-                  {/if}
-                </button>
+                {@render sectionHeader(region.section, region.collapsed)}
               </div>
             {/if}
 
@@ -653,6 +675,25 @@
 <style>
   .surface {
     transition: transform 1s ease;
+  }
+
+  /* The surface scrolls rather than its container, so dimming, alerts, and the
+     controls button stay in place over a stacked dashboard. */
+  .phone-stack {
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .phone-column {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom)) !important;
+  }
+
+  .phone-section {
+    height: 44px;
+    flex-shrink: 0;
   }
 
   .widget-cell {

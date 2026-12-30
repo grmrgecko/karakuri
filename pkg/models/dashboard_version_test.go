@@ -37,7 +37,7 @@ func TestSnapshotWithoutDisplaySettingsMatchesEarlierDeployments(t *testing.T) {
 func TestSnapshotRoundTripsDisplaySettings(t *testing.T) {
 	pageID := uuid.New()
 	d := &Dashboard{Name: "Mirror", LayoutMode: DashboardLayoutRegions, GridRows: 12, GridCols: 12, RowHeight: 60,
-		Display: &DashboardDisplay{PageInterval: 20, NightDim: &DimWindow{From: "23:00", To: "07:00", Level: 80}, PixelShift: 4}}
+		Display: &DashboardDisplay{PageInterval: 20, NightDim: &DimWindow{From: "23:00", To: "07:00", Level: 80}, PixelShift: 4, PhoneLayout: PhoneLayoutStack}}
 	widgets := []DashboardWidget{{
 		ID: uuid.New(), WidgetID: 1, Width: 12, Height: 2, PageID: &pageID, Region: "top_left",
 		Display: &WidgetDisplay{Name: "Garage", Hidden: true, Conditions: []Condition{

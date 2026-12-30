@@ -110,6 +110,7 @@ display settings (an empty object clears them) and deploys with the layout:
 | `night_dim` | `{from, to, level}`: dims to `level` percent between two `HH:MM` times in the viewer's local clock (windows may cross midnight). |
 | `idle_dim` | `{after, level}`: dims to `level` percent after `after` seconds without touch, keyboard, or scroll input. |
 | `pixel_shift` | Shifts the rendered dashboard by up to `0`–`16` pixels every two minutes to reduce OLED/screen burn-in. |
+| `phone_layout` | `stack` shows widgets in one scrolling column on screens up to 600 pixels wide. Omit it to keep the authored layout. |
 | `variables` | Named dashboard variables for templating widgets; see [Variables](#variables). |
 
 When both `night_dim` and `idle_dim` are active, the darker level wins. A live
@@ -702,7 +703,15 @@ overwriting each other.
 ## Using a phone
 
 Swipe across the editor toolbar to reach more actions on a phone. Tap a widget to
-open its settings. Viewing keeps the layout you designed. Fit scales both axes,
-scrolling layouts keep their row heights, and regions keep their positions. For a
-phone dashboard, use fewer columns and spread content across pages or collapsible
-sections.
+open its settings.
+
+A dashboard keeps the layout you designed on a phone unless you turn on **Stack
+widgets in one column on phones** under **Layout** in its settings, then deploy.
+On screens up to 600 pixels wide, widgets then take the full width and scroll in
+one column, row by row from left to right. Sections still fold, and pages and
+visibility conditions still apply. Widgets keep their height in rows, up to the
+height of the screen. Turn the phone sideways to see the designed layout.
+
+Renders, embeds, and Home Assistant pins always use the designed layout. A wall
+panel 600 pixels wide or less also stacks, so leave the setting off for its
+dashboard.
