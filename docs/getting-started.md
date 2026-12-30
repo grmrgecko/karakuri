@@ -71,7 +71,7 @@ copy of the database as described in
 Enable scheduled backups if you want that pre-upgrade copy to be a full backup
 archive.
 
-Every release is also tagged by version, such as `grmrgecko/karakuri:0.1.5`, so
+Every release is also tagged by version, such as `grmrgecko/karakuri:0.1.6`, so
 you can pin a specific tag in `image:` and upgrade on your own schedule. To roll
 back after an upgrade, restore the backup taken before upgrading and start the
 older image. An older image will refuse to start against a database that a newer
