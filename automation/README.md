@@ -115,7 +115,7 @@ The session is found again each time a helper is started, not once at `New`. A
 service that starts at boot, before anyone has logged in, still delegates: its
 desktop calls report that no user is signed in until one is, and the first call
 after that finds the session. A helper that restarts after the user logged out and
-back in joins the new session rather than the one whose socket names and X
+back in joins the new session instead of the one whose socket names and X
 authority were captured at startup. The only capability that stays with the
 process in the meantime is `Sessions`, which never needed a desktop.
 
@@ -183,7 +183,7 @@ result cap, so truncation does not imply a globally best set of matches.
 
 Encoded input is limited to 32 MiB, source images to 16 Mi pixels, references to
 one Mi pixels, and scans to 100 million pixel comparisons. Work exhaustion and
-cancellation return errors rather than a completed no-match observation. Use
+cancellation return errors instead of a completed no-match observation. Use
 smaller search regions when the work limit is exceeded. The functions have no
 OCR, model, or external image-processing dependency.
 
@@ -206,7 +206,7 @@ karakuri-auto type "hello"
 karakuri-auto unlock alice            # password on stdin
 ```
 
-The command lives at `cmd/karakuri-auto` in the parent Karakuri repository and
+The command source is in `cmd/karakuri-auto` in the parent Karakuri repository and
 ships as a separate binary archive. Over SSH it reaches the desktop the same way
 the library does: as the session's own user on Linux and FreeBSD it adopts the
 session's environment and drives the desktop in that one process, and as root it

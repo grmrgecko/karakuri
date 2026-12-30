@@ -1,343 +1,333 @@
 # What a dashboard exposes
 
-The people who look at a dashboard usually hold no permissions: a housemate you
-shared it with, a wall panel in the hallway, anyone with the link once it is
-public. They do not need `api:connections:read`, which would open the whole
-Home Assistant instance, every MQTT device, and every control. What the
-dashboard shows decides what they can see and press.
+Dashboard viewers (housemates, wall tablets, or visitors using a public link) do
+not need broad permissions like `api:connections:read` (which would expose
+every Home Assistant entity, MQTT device, and control on the server). Instead,
+a dashboard's layout controls what its viewers can read and operate.
 
-**The layout is the grant.** Placing a widget bound to `light.lamps` lets the
-dashboard's viewers read `light.lamps`, and nothing else on that connection. A
-dashboard with no widget on a connection exposes nothing on it. Everything below
-follows from that rule.
+Placing a widget bound to `light.lamps` lets that dashboard's viewers read
+`light.lamps` and nothing else on that connection. If a dashboard has no
+widgets bound to a connection, viewers cannot read anything on it.
 
-Which layout counts depends on deployment:
+Which version of the layout sets those boundaries depends on deployment:
 
-- Once a dashboard is deployed, viewers get the deployed version's bindings.
-  Draft changes expose nothing until you deploy them.
-- Authors with edit access also get their draft's bindings while editing.
-- A dashboard that was never deployed shows its draft. Edits to an undeployed
-  public dashboard change what the public can read as soon as they are saved, so
-  deploy a public dashboard before you start reworking it.
-- If the deployed version is damaged and cannot be loaded, viewers see an error.
-  They never fall back to the draft.
+- **Deployed dashboards**: viewers receive bindings from the deployed version.
+  Draft edits expose nothing until deployed.
+- **Editors**: users with `edit` access also receive the draft's bindings while
+  editing.
+- **Never-deployed dashboards**: viewers see the draft. If an undeployed
+  dashboard is public, saving draft edits immediately changes what the public
+  can access, so deploy a public dashboard before making structural edits.
+- **Corrupted deployed versions**: if a deployed version fails to load, viewers
+  receive an error and never fall back to the draft.
 
-## Who can see and do what
+## Viewer capabilities
 
-| Viewer | Read what the dashboard shows | Operate what it shows | Anything it does not show |
-|---|---|---|---|
-| Anonymous visitor | Only if the dashboard is public | Only with public control on | No |
-| Signed-in user who sees it only because it is public | Yes | Only with public control on | No |
-| Read share (*View only* in the share dialog) | Yes | Only with public control on | No |
-| View, edit, or admin share, and the owner | Yes | Yes | No |
-| A render, including one opened with a render key | Yes | No | No |
-| A Home Assistant pin | When the user who pinned it can | Only when the pin allows it and that user can operate | No |
-| Holder of the subsystem permission | Yes | Yes | Yes, through that permission |
+| Viewer | Read bound items | Operate bound items | Access unbound items |
+| --- | --- | --- | --- |
+| Anonymous visitor | Only if the dashboard is public | Only if **Public control** is enabled | No |
+| Signed-in user viewing via public link only | Yes | Only if **Public control** is enabled | No |
+| Read share (**View only** in the share dialog) | Yes | Only if **Public control** is enabled | No |
+| View, edit, or admin share, or owner | Yes | Yes | No |
+| Headless render (including with a render key) | Yes | No | No |
+| Home Assistant pin | When the pinning user can view it | Only when the pin allows operation and the pinning user can operate it | No |
+| User with direct subsystem permission | Yes | Yes | Yes (via that permission) |
 
-**Public control** is off by default and sits beside **Public dashboard** in the
-dashboard's settings. Publishing a dashboard shows the house; it does not hand
-out the switches. Turn public control on only when anyone with the link should
-be able to press things.
+**Public control** is off by default next to **Public dashboard** in dashboard
+settings. Making a dashboard public allows viewing only; enable **Public
+control** only when anyone with the URL should be able to flip switches and
+press buttons.
 
-Sharing with a named person at view level or above lets them operate the
-dashboard, and runs they start carry their name. Use a **read** share for
-someone who should watch without pressing, such as a guest or a panel in a
-shared room. Signing in alone creates no share.
+Sharing with a user or group at `view` or higher allows them to operate
+controls, with actions attributed to their account in the event log. Use a
+`read` share for guests or shared-room displays that should be view-only.
+Signing in to Karakuri does not by itself grant access to private dashboards.
 
-Viewers who may not operate see readings in place of switches, sliders, and
-buttons. The server refuses their presses either way, so a modified page gains
-nothing.
+Viewers who cannot operate see read-only displays instead of interactive
+switches, sliders, and buttons. The server also enforces this policy on every
+command request, so modified client requests are rejected.
 
 ### Share levels
 
-Share levels are `read`, `view`, `edit`, and `admin`. Each includes the ones
-below it. A share made without a level is `view`, and any other value is
-refused.
+Share levels are `read`, `view`, `edit`, and `admin`, where each level includes
+those below it. Creating a share without specifying a level defaults to `view`.
 
-| Action | Needs |
-|---|---|
-| View the dashboard | `view` (or `read`), public, or ownership |
-| Edit, place widgets, deploy | `edit` |
-| Change sharing, delete | `admin` |
-| Create a dashboard in a group | `edit` on the group |
+| Action | Required access |
+| --- | --- |
+| View the dashboard | `read` or `view` share, public dashboard, or ownership |
+| Edit layout and place widgets | `edit` |
+| Deploy a version | `edit` plus the `api:dashboards:deploy` role permission |
+| Restore a version into the draft | `edit` plus `api:dashboards:deploy` in the web interface and over REST; `edit` alone via the MCP `restore_dashboard_version` tool |
+| Manage sharing or delete | `admin` |
+| Create a dashboard inside a group | `edit` on the group |
 | Move a dashboard to another group | `admin` on the dashboard and `edit` on the target group |
-| Reorder within a group | `edit` on each dashboard |
+| Reorder dashboards within a group | `edit` on each dashboard |
 
-A dashboard inherits its group's shares, and a group's owner holds `admin` on
-every dashboard in it, so moving a dashboard between groups changes who can see
-it.
+Dashboards inherit shares from their group, and a group's owner has `admin` on
+every dashboard in that group. Moving a dashboard into a different group
+therefore updates who can access it.
 
-`api:dashboards:write` lets a user create dashboards of their own. It does not
-let them write into someone else's. `api:dashboards:manage` does, and the Admin
-role's `api:*` includes it; `api:dashboard-groups:manage` does the same for
-groups. A private dashboard is missing from the list of anyone without access,
-and opening its address answers not found.
+The `api:dashboards:write` permission allows creating your own dashboards, while
+`api:dashboards:manage` (included in Admin's `api:*`) grants access to all
+dashboards (`api:dashboard-groups:manage` does the same for groups). Private
+dashboards are omitted from listings for unauthorized users and return 404 by
+URL.
 
-Viewers who are not the owner and lack `api:dashboards:read` see the owner only
-as an ID and username. Publishing a dashboard does not reveal the owner's email
-address or preferences.
+Viewers who are neither the owner nor holders of `api:dashboards:read` see only
+the owner's ID and username, never their email address or preferences.
 
 ## What each binding lets viewers read and operate
 
-A binding is the source a widget row, tile, condition, or cue names. Viewers
-reach a binding's connection through the dashboard, so a dashboard deploys only
-when its deployer may use every connection its entity, device, camera,
-condition, variable, and chart bindings reach. Saving a chart query or a
-time-series variable query likewise needs the connection shared with you. Each
-source grants this much to the dashboard's viewers:
+A binding is any data source referenced by a widget row, tile, condition, or
+status cue. Because viewers reach connections through dashboard bindings,
+deploying a dashboard requires access to every connection used by its entities,
+devices, cameras, conditions, variables, and charts. Saving a chart query or
+time-series variable query likewise requires access to that connection.
 
-| Source | Viewers may read | Viewers may operate, with the control policy above |
-|---|---|---|
-| `ha` | The bound entity's state, and where a widget shows them its history, its to-do items, a camera's snapshots and live stream, and a media player's cover art | Services of the entity's own domain, aimed at that entity only |
-| `control` | The bound control | Setting the bound control |
-| `mqtt` | The bound device's name, controls, buttons, and current values | Commands to the bound device |
-| `flow-trigger` | Nothing | Firing the bound trigger names, each one separately |
-| `nvr` | The bound camera's images, stream, and events, or every camera of the connection with `camera: "*"` | Nothing |
+| Source | Viewers can read | Viewers can operate (when allowed by control policy) |
+| --- | --- | --- |
+| `ha` | Bound entity state, plus history, to-do items, camera snapshots/streams, and media player cover art where widgets show them | Services in the entity's own domain targeting that entity only |
+| `control` | Bound control value | Setting the bound control |
+| `mqtt` | Bound device name, controls, buttons, and current state | Commands to the bound device |
+| `flow-trigger` | Nothing | Firing the bound trigger names individually |
+| `nvr` | Bound camera images, stream, and events (or all cameras on the connection if `camera: "*"`) | Nothing |
 
-Some consequences:
+Important boundaries:
 
-- **Lists are filtered, not refused.** A viewer asking for the house's entities,
-  controls, or devices gets only the ones the dashboard binds, so a public
-  dashboard does not publish the inventory of the house.
-- **Home Assistant calls stay on the bound entity.** A dashboard can call
-  `light.turn_on` on `light.lamps`, but it cannot call a service without a
-  target, a service aimed at an area, device, floor, or label, or a service of
-  another domain. Script services are limited to `script.turn_on`,
-  `script.turn_off`, and `script.toggle` on the bound script. That keeps a viewer
-  from turning a lamp binding into a whole-room call, running an unrelated
-  script or shell command, or purging the entity's history.
-- **MQTT device details stay private.** Viewers do not see a device's state or
-  payload scripts, its connection, or its topics.
-- **Credentials stay on the server.** Karakuri fetches camera images,
-  streams, and Home Assistant-hosted cover art with the connection's own token
-  and relays them. The viewer's browser loads cover art hosted elsewhere from
-  that host.
-- **Each viewer's camera holds a stream.** A live Home Assistant camera keeps
-  one stream open per viewing browser for as long as it is on screen. NVR
-  cameras share one stream among viewers; see [frigate.md](frigate.md).
-- **Flow-trigger rows need flow access to deploy.** Deploying a dashboard that
-  holds a flow-trigger binding needs edit access to that flow. Deployment
-  reports a flow you hold nothing on as missing. A version deployed earlier
-  keeps working.
-- **Raw MQTT is never exposed.** Subscribing to broker topics and publishing to
-  them always need the connection permission. Bind a device instead.
+- **Filtered lists**: API requests for entities, controls, or devices through a
+  dashboard return only the items bound by that dashboard, never the rest of
+  the server's inventory.
+- **Entity-scoped Home Assistant calls**: a dashboard bound to `light.lamps`
+  can call `light.turn_on` on `light.lamps`, but cannot invoke services without
+  a target, services targeting an area, device, floor, or label, or services in
+  other domains. Script bindings allow only `script.turn_on`, `script.turn_off`,
+  and `script.toggle` on the bound script.
+- **Private MQTT device configuration**: viewers never see a device's state or
+  payload scripts, broker connection, or MQTT topics.
+- **Server-side credentials**: Karakuri fetches camera streams, snapshots, and
+  Home Assistant-hosted cover art using the connection's token on the server
+  and relays the media to viewers. Externally hosted cover art URLs load
+  directly from the viewer's browser.
+- **Camera streams**: each browser viewing a live Home Assistant camera opens
+  its own upstream stream. Frigate NVR cameras share one upstream stream across
+  viewers with matching parameters; see [Frigate NVR](frigate.md).
+- **Flow-trigger deployments**: deploying a dashboard with a `flow-trigger`
+  binding requires `edit` access to that flow (inaccessible flows report as
+  missing during deploy). Previously deployed dashboard versions keep working.
+- **No raw MQTT access**: subscribing to or publishing raw MQTT topics always
+  requires connection permissions; bind an MQTT device instead.
 
-The [activity widget](events.md) reads the event log of the subjects it binds,
-and never security entries.
+The **Activity** widget reads event log entries only for its bound subjects and
+never returns `security` entries; see [Event log](events.md).
 
 ### Display only
 
-A row marked **Display only** (`displayOnly: true`) grants no write, however the
-dashboard is shared or published. The checkbox is the only part of a binding
-that decides whether it can be pressed. The source decides only how the row is
-drawn. Mark every row a viewer should only watch.
+Enabling **Display only** (`displayOnly: true`) on a binding blocks all write
+commands regardless of sharing or public control settings. Mark any binding
+that viewers should only observe as display-only.
 
 ### Conditions, status cues, and states
 
-Visibility conditions and status cues name sources with the same fields as
-bindings. Each one lets viewers read its source and never write it, like a
-display-only row. Hiding a camera tile until the garage door opens therefore
-lets the dashboard's viewers read the door's state.
+Visibility conditions and status cues grant read-only access to the sources
+they inspect, matching a display-only binding. For example, hiding a camera
+until a garage door opens grants viewers read access to that garage door
+sensor.
 
-Time conditions and variable conditions read no source and expose nothing. A
-binding's `states` read only that binding, so they expose nothing beyond it.
+Time conditions and variable conditions read no external sources and grant no
+access. A binding's `states` rules read only that binding itself.
 
 ## Variables
 
-A binding templated on a variable, such as `"entityId":"sensor.${person}_steps"`,
-exposes what each of the variable's options substitutes into it:
-`sensor.james_steps` and `sensor.sam_steps` for two options, and nothing a value
-outside them could name. Viewers cannot type free values. The dashboard ignores
-a link naming a value that is not an option, and the server refuses a command
-naming one.
+A templated binding such as `"entityId": "sensor.${person}_steps"` grants
+access to the substituted target for each valid option of that variable (for
+example, `sensor.james_steps` and `sensor.sam_steps`). Viewers cannot pass
+arbitrary values: URLs naming unlisted values are ignored, and commands naming
+unlisted values are rejected.
 
-- **Every option is readable.** Viewers may read every option's bindings
-  whatever value they picked. Put data only one person should see on a
-  dashboard of its own.
-- **Query options follow the house.** A Home Assistant query's options are what
-  Home Assistant currently returns, so a new `person.*` entity becomes readable
-  through a `person.${person}` binding within about 30 seconds. Write a regex or
-  a narrower pattern when the set should not grow.
-- **Too many combinations expose nothing.** A placement whose variables combine
-  into more than 256 values grants none of its bindings, and `validate_dashboard`
-  reports it.
-- **Followed helpers are readable.** A variable that follows an `input_select`
-  or `select` lets viewers read that entity's state.
-- **Resolved options are visible.** Anyone who may view the dashboard sees
-  them. Previewing an unsaved query needs edit access. Saving or previewing a new or
-  changed Prometheus, InfluxDB, or SQL query variable also needs
-  `api:connections:read`, because it runs text on the connection.
-- **Time ranges expose nothing.** They decide when data is read, not which.
+- **All options are accessible**: viewers can read bindings for every option of
+  a variable, regardless of which option is currently selected. Put private
+  per-user data on separate dashboards.
+- **Dynamic query options**: Home Assistant query variables reflect live
+  entities (new `person.*` entities become readable within about 30 seconds).
+  Use a tighter pattern or regex if the allowed set should stay bounded.
+- **Combination cap**: if a placement's variables expand to more than 256
+  combinations, Karakuri grants none of its bindings and `validate_dashboard`
+  flags it.
+- **Followed helpers**: a variable following an `input_select` or `select`
+  entity grants viewers read access to that entity's state.
+- **Option visibility and query permissions**: all dashboard viewers can read
+  resolved variable options. Previewing an unsaved query requires `edit`
+  access, and saving or previewing a new or modified Prometheus, InfluxDB, or
+  SQL query variable also requires `api:connections:read`.
+- **Time ranges**: time-range variables control time windows only and grant no
+  data access.
 
-A **Variable Buttons** placement with `scope: "dashboard"` lets viewers set
-that one variable's dashboard-wide value, and like any press it needs the
-control policy. Editors may always set variables. A placement with
-`scope: "screen"` changes only the viewer's own screen and needs nothing.
-[Variables](dashboard-authoring.md#variables) covers defining them.
+A **Variable Buttons** widget with `scope: "dashboard"` lets viewers change
+that variable's dashboard-wide value subject to the dashboard's control policy
+(editors can always change it). With `scope: "screen"`, clicks affect only the
+viewer's own browser and require no control permission. See
+[Variables](dashboard-authoring.md#variables).
 
 ## Charts and feeds
 
-The server runs a chart's queries from the saved placement. Viewers never
-send query text, so they cannot run their own queries through a chart, and their
-variable values are used only when each is an option.
+Chart queries run on the server from the saved placement config. Viewers never
+submit raw query text, and variable substitutions are restricted to resolved
+options.
 
-Anyone who may view the dashboard, including public, shared, and render viewers,
-reads its charts. Query text is part of the placement's config, so viewers can
-read it. Point charts at a database user that may read only what the dashboard
-shows. PostgreSQL queries run in read-only transactions regardless.
+Anyone who can view the dashboard (including public, shared, and render
+viewers) can load its charts. Because query text is stored in placement config,
+viewers can inspect it. Use a database account with read-only access to the
+relevant tables; PostgreSQL queries also execute inside read-only transactions.
 
-Saving a chart whose queries change, through the editor, MCP, or import, needs
-`api:connections:read`, and so does the editor's preview. A dashboard editor
-therefore cannot read a connection through a chart they could not query
-directly. Moving, resizing, or restyling a chart needs only edit access. See
-[timeseries.md](timeseries.md) for connections.
+Saving or previewing modified chart queries (in the editor, over MCP, or via
+import) requires `api:connections:read`, preventing a dashboard editor from
+querying connections they cannot otherwise read. Repositioning, resizing, or
+restyling a chart requires only dashboard `edit` access. See
+[Time-series connections and history](timeseries.md).
 
-The news feed fetches only the URLs saved in the placement, with variable
-values that are options. A viewer cannot make the server request another
-address.
+The **News Feed** widget fetches only URLs saved in the placement config (with
+valid variable options substituted), preventing viewers from triggering
+arbitrary server-side HTTP requests.
 
-## What to keep out of a placement's config
+## What to keep out of placement config
 
-Every viewer of a dashboard is served every placement's config, including
-widgets that are hidden or on another page. Do not put secrets there.
+Every dashboard viewer receives the full JSON config for every placement on the
+dashboard, including hidden widgets and widgets on other pages. Never store
+secrets in placement config:
 
-- The Wi-Fi QR widget's password is readable by every viewer, as it is from the
-  code itself.
-- Chart query text is readable, as [Charts and feeds](#charts-and-feeds)
-  explains.
-- The calendar plugin stores calendar sources, including Google API keys,
-  outside the config. Its panel shows whether a key is set but never returns
-  it.
+- The **Wi-Fi QR** widget stores the Wi-Fi password in placement config, making
+  it readable to all viewers (just as scanning the QR code reveals it).
+- **Chart** widget query text is visible to all viewers.
+- **Calendar** widgets store only references to calendar connections
+  (`calendar-ics`, `calendar-caldav`, `calendar-google`) in the calendar plugin;
+  API keys and OAuth2 credentials stay encrypted on those connections.
 
 ## Plugin widgets
 
-A plugin widget exposes only what its plugin declares. A widget that declares
-nothing, such as a clock or an image, reads nothing and exposes nothing. A
-widget whose plugin is unloaded exposes nothing either. Plugin authors declare
-what a widget may read in its manifest; see [plugins.md](plugins.md).
+A plugin widget exposes only what its `scope` section declares in
+`manifest.yaml`. Widgets with no `scope` (such as clocks or static images)
+expose nothing, and widgets belonging to an unloaded plugin expose nothing. See
+[Plugins](plugins.md).
 
-A plugin may choose a broader boundary. A viewer of a dashboard holding the
-weather widget can read forecasts for other locations as well as the one shown.
-The crypto and stock widgets work the same way for prices and quotes. A viewer
-of a dashboard holding the calendar widget reads only that widget's events.
-Its sources and refresh stay with the dashboard's editors.
+Some plugins deliberately use broader scopes: viewing a dashboard with the
+**Weather**, **Crypto**, or **Stock** widget lets that viewer request
+forecasts, prices, or quotes for other locations or symbols through the
+plugin's scoped routes. Viewing a dashboard with the **Calendar** widget grants
+read access only to that widget's configured events; managing its sources stays
+restricted to dashboard editors.
 
 ## Public controls and triggers
 
-A control or widget trigger with **Allow public** set is public wherever it
-appears, including outside any dashboard. That is separate from everything
-above: display only, public control, and renders do not take it away. Use
-dashboard sharing for the general case, and **Allow public** only when you mean
-the object itself to be public.
+Enabling **Allow public** on a control or flow widget trigger makes that object
+accessible globally, outside any dashboard. Dashboard settings such as
+display-only rows, public control, and renders do not restrict an object marked
+**Allow public**. Prefer dashboard sharing for normal access control, and use
+**Allow public** only when the underlying control or trigger itself should be
+public.
 
 ## Live display state and commands
 
-Exactly the people who may view a dashboard, renders included, may read its
-live state. That covers hidden placements, the current page, alerts, the dim
-override, pushed content, and dashboard-wide variable values. An alert's
-title and message and any pushed content are shown to all of them, anonymous
-viewers of a public dashboard included.
+Anyone who can view a dashboard (including headless renders) can read its live
+display state over REST (`GET /api/dashboards/{id}/live`) and WebSockets:
+hidden placements, active page, alerts, dim override, pushed content, and
+dashboard-wide variable values. Alert titles, messages, and pushed content are
+visible to all viewers, including anonymous visitors on public dashboards. Over
+MCP, `get_dashboard_live` requires dashboard `edit` access.
 
-Sending commands through REST or MCP needs edit access. A flow's Dashboard
-Command node can command any dashboard, the same reach flows already have over
-controls and connections, so the permission to deploy flows is what limits it.
-A Karakuri dashboard notification endpoint can also address any dashboard, and
-saving one needs the connection write permission. Commands never change what a
-dashboard exposes. They show and hide placements, add text, and pick among
-variable options the dashboard already has.
+Sending live commands over REST or MCP requires `edit` access. The **Dashboard
+Command** flow node and **Karakuri dashboard** notification endpoints can
+target any dashboard; access to those is controlled by flow deployment and
+connection write permissions respectively. Commands can hide/show placements,
+push content, display alerts, and pick existing variable options, and cannot
+widen what data a dashboard exposes.
 
 ## Renders
 
-A render opens the dashboard in a headless browser and photographs it. The
-browser is not signed in as anyone, not even the owner. Each render can view
-only the dashboard it photographs, and only while the job runs. It can read what
-that dashboard's deployed layout shows and press nothing. Public controls and
-triggers stay callable, as they are for anyone.
+A headless render opens the dashboard in Chrome or Chromium without any user
+session (not even the owner's). Each render job receives a short-lived,
+read-only grant scoped strictly to the deployed layout of that single dashboard
+and cannot operate controls (unless a control is globally marked **Allow
+public**).
 
-An editor may render the draft through `render_dashboard`. That render reads
-only the dashboard's draft and the data its widgets bind, and it still presses
-nothing and opens no other dashboard. Adding `view=draft` to an ordinary render
-address does not show the draft.
+Editors can preview the draft via `render_dashboard`, which uses the same
+read-only isolation scoped to the draft layout. Appending `view=draft` to a
+regular render URL does not expose the draft.
 
-Anyone who may view a dashboard may render its deployed layout. The server
-limits how many renders run at once with `render.workers` and
-`render.max_queue_size`, and refuses new requests while the queue is full.
+Anyone with view access to a dashboard can render its deployed layout.
+Concurrency is bounded by `render.workers` and `render.max_queue_size` in
+`config.yaml`; requests exceeding the queue cap are rejected.
 
-Inspecting a render's diagnostics needs edit access for a draft and view access
-for the deployed layout. Diagnostics record no request headers or bodies and
-strip credentials, query strings, and fragments from URLs. Dependency
-inspection and validation need edit access, and they report references you
-cannot read as unchecked.
+Reading render diagnostics requires `edit` access for drafts and `view` access
+for deployed layouts. Diagnostics omit request headers and bodies and strip
+credentials, query strings, and fragments from URLs. Dependency inspection and
+validation require `edit` access and report references the caller cannot read
+as `unchecked`.
 
 ### Render keys
 
-Render addresses (`/dashboard/{id}/render/...` and a schedule's latest-render
-address) are often used by an `<img>` tag or a photo frame that cannot sign in,
-so they take a credential in the `token` query parameter. A private dashboard's
-render page offers a **render key** for that. A render key is an API key tied
-to the dashboard that holds no permissions.
+Because `<img>` tags, e-ink displays, and photo frames cannot hold login
+sessions, render URLs (`/dashboard/{id}/render/...` and scheduled latest-render
+URLs) accept a `token` query parameter. On a private dashboard's render page,
+you can create **render keys**, which are API keys bound to one dashboard with
+no other permissions:
 
-- A render key opens that dashboard's direct and schedule render addresses and
-  nothing else. Everywhere else, including the API, viewer pages, plugins, and
-  other dashboards, it counts as no credential.
-- It works only while its owner can view the dashboard as its owner, through a
-  share, or because it is public. The dashboard manage permission does not
-  count, so an administrator who sees a dashboard only through manage cannot
-  create one.
-- Unsharing the dashboard from the key's owner or deleting the key stops every
-  address that carries it. Deleting the dashboard deletes its keys.
-- Anyone holding a copied address can see the render, so treat the address as
-  a password for that one picture.
+- A render key authorizes direct and scheduled render URLs for its single
+  dashboard only. Everywhere else (REST API, viewer pages, plugins, other
+  dashboards) it is rejected as unauthenticated.
+- It remains valid only while its owner can view the dashboard (via ownership,
+  a share, or public visibility). Holding `api:dashboards:manage` alone does not
+  satisfy this check, so an admin who only sees a dashboard through manage
+  cannot create a render key for it.
+- Unsharing the dashboard from the key's owner, deleting the key, or deleting
+  the dashboard invalidates every render URL carrying that key.
+- Treat any render URL containing a token like a password for that dashboard's
+  image.
 
-The render page's **Access keys** table lists the dashboard's keys with their
-prefix, creation, and last use. **Add key** takes a name, so the key given to
-the hallway display can be deleted without breaking the kitchen frame's.
-**Use** puts a key into the copied render URL, embed snippet, and schedule
-addresses, and the trash button deletes a key.
+The render page's **Access keys** table shows each key's prefix, creation time,
+and last use. Click **Add key** to mint a named key per device (so revoking one
+display leaves others intact), **Use** to insert a key into copied URLs and
+embed snippets, or the trash icon to delete it.
 
-Over the API, `GET /api/api_keys?dashboard_id={id}` lists your render keys for a
-dashboard, and `POST /api/api_keys` with `dashboard_id` creates one, which needs
-API key write permission and view access to the dashboard.
-`GET /api/api_keys/{id}/value` shows a render key's value again. It works only
-for render keys, only for their owner, and only when signed in, never with
-another key.
+Over REST, `GET /api/api_keys?dashboard_id={id}` lists your render keys for a
+dashboard and `POST /api/api_keys` with `dashboard_id` creates one (requires
+API key write permission and view access to the dashboard).
+`GET /api/api_keys/{id}/value` retrieves a render key's value for its owner
+when signed in via session cookie (never via another API key).
 
 ## Home Assistant pin keys
 
-Pinning a dashboard to a Home Assistant sidebar from its Share page gives the
-pin a key, so the pin opens without signing in to Karakuri.
+Pinning a dashboard to a Home Assistant sidebar from its **Share** page issues
+a dedicated pin key so the embedded view opens without signing in to Karakuri:
 
-- A pin key opens that dashboard's embedded view, its live values, and its
-  uploaded files, and nothing else. It signs nobody in, opens no render
-  address, and counts as no credential for the API.
-- It shows what the user who pinned it may see, and only while they can view
-  the dashboard as its owner, through a share, or because it is public. The
-  dashboard manage permission does not count.
-- It operates the dashboard only when the pin allows operation and the user who
-  pinned it may operate the dashboard. Presses appear in the activity log under
-  the key and that user.
-- A page opened with a pin key ignores any Karakuri session in the same
-  browser, so any site may show it in a frame without reaching that session.
-- Every other Karakuri page, including sign-in and the Flows entry a Home
-  Assistant connection pins, may be shown in a frame only by a trusted address:
-  one in `security.frame_origins`, or one a running Home Assistant connection
-  reports. Any other site is refused.
-- Anyone who can open the pin can copy its address. Unpinning, deleting the key
-  under **Settings → API Keys**, or deleting the dashboard stops it.
+- A pin key opens that dashboard's embedded view, live values, and uploaded
+  widget files only. It creates no Karakuri session, cannot access render URLs,
+  and is rejected by unrelated API routes.
+- It reflects the pinning user's view access (via ownership, share, or public
+  visibility; `api:dashboards:manage` does not count).
+- It allows operating controls only when the pin has operation enabled and the
+  pinning user can operate the dashboard. Actions appear in the event log under
+  the pin key and that user.
+- Pages opened with a pin key ignore any Karakuri login session in the same
+  browser, so framing the pin URL cannot reach the viewer's session.
+- All other Karakuri pages (including sign-in and a pinned Flows sidebar entry)
+  can be framed only by trusted origins listed in `security.frame_origins` or
+  registered automatically by running Home Assistant connections.
+- Anyone who can open the pin can copy its URL. Unpinning the dashboard,
+  deleting the key under **Settings > API Keys**, or deleting the dashboard
+  revokes access.
 
 ## Uploaded files
 
-Files uploaded to a widget, such as images and videos, are served at
-`/widget/{placement}/{upload}/{filename}` to whoever may view the placement's
-dashboard. A public dashboard's files load for anyone. A private dashboard's
-files stop loading when the dashboard is made private or unshared. A file on a
-placement that is not yet deployed needs edit access, and a render sees only
-its own dashboard's files. A file you may not see answers not found, so
-guessing addresses cannot confirm that it exists.
+Widget uploads (such as images and videos) are served at
+`/widget/{placement}/{upload}/{filename}` only to callers who can view that
+placement's dashboard. Public dashboard files load anonymously; private
+dashboard files stop loading if the dashboard is unshared or made private.
+Files on undeployed placements require `edit` access, and renders can fetch
+only their own dashboard's files. Unauthorized requests return 404.
 
-## Taking access away
+## Revoking access
 
-Unsharing a dashboard, making it private, removing a role, deleting a session,
-or unloading a plugin takes effect on open pages too, not only on the next
-load. Within about 30 seconds, and immediately after most changes made through
-the app or MCP, open viewers stop receiving updates they may no longer read.
+Unsharing a dashboard, making it private, changing roles, revoking sessions, or
+unloading a plugin takes effect on already-open tabs as well as new loads. Most
+changes made in the app or via MCP stop unauthorized live updates immediately,
+and all changes take effect within about 30 seconds.

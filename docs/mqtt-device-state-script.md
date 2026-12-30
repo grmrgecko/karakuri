@@ -1,71 +1,74 @@
 # The state script
 
-An MQTT device is the topics it listens on plus this script, which reads them. The server runs the
-script once per message, and what it returns is what the device knows. You can add Zigbee2MQTT
-devices with the script written for you; see [Zigbee2MQTT devices](#zigbee2mqtt-devices). ESPHome
-nodes need no script. The ESPHome guide covers adding their entities as devices the node reads and
-commands, and the Frigate guide covers adding a Frigate server's camera switches the same way.
+An MQTT device combines one or more subscribed topics with a JavaScript state
+script. Karakuri runs the script once for each incoming message and merges the
+returned object into the device's state. If you use Zigbee2MQTT, Karakuri can
+generate the state script for you; see
+[Zigbee2MQTT devices](#zigbee2mqtt-devices). ESPHome nodes and Frigate camera
+switches do not require scripts; see the [ESPHome](esphome.md) and
+[Frigate NVR](frigate.md) guides.
 
 ## What it receives
 
-| | |
+| Variable | Value |
 | --- | --- |
-| `topic` | The concrete topic this message arrived on, not the filter that matched it. |
-| `payload` | The message body as text. |
-| `meta.binary` | `true` when the body was not text. `payload` is then base64. |
-| `meta.state` | Everything the device knows so far, for a script that works out the new value from the old one. |
-| `meta.retained` | `true` when the broker delivered this message from its retained store as the device subscribed. `false` when it was published while the device was listening. |
+| `topic` | Exact topic the message arrived on (after wildcard matching). |
+| `payload` | Message body as a UTF-8 string (or base64 if `meta.binary` is `true`). |
+| `meta.binary` | `true` when the raw payload was not valid UTF-8 text. |
+| `meta.state` | The device's current stored state object, useful for deltas or running totals. |
+| `meta.retained` | `true` if the broker delivered this message from its retained store on subscribe; `false` for live publishes. |
 
-`binary`, `state`, and `retained` are also plain variables, so you can leave off `meta.`.
+`binary`, `state`, and `retained` are also available as top-level variables
+without the `meta.` prefix.
 
 ## What it returns
 
-Return an object holding only the values this message carried. Any key you leave out keeps the
-value the device already had.
-
-A device that reports its brightness in one message and its colour in the next says nothing about
-brightness in the second. Replacing the whole state with each message would lose the brightness.
+Return an object containing only the keys carried by this message. Any keys you
+omit keep their previous values. This partial-merge behavior lets a device
+report brightness in one message and color in another without wiping out
+earlier attributes.
 
 ```javascript
 const d = JSON.parse(payload);
 return d;
 ```
 
-Return nothing to ignore the message. A device watching a wildcard needs this, because not every
-topic under it is worth reading.
+Return `null` or `undefined` to ignore a message. This is useful when watching
+a wildcard topic that carries messages unrelated to the device:
 
 ```javascript
-if (topic.endsWith("/lwt")) return null;   // not for me
+if (topic.endsWith("/lwt")) return null;
 ```
 
-Returning anything other than an object or nothing fails the message. The device reports the
-failure instead of storing a value it cannot use.
+Returning anything other than a plain object, `null`, or `undefined` fails the
+message and leaves the previous state intact.
 
 ## The keys the control reads
 
-A device names a control kind, and that kind decides which keys a dashboard draws it from. Return
-those keys and every widget showing the device draws it correctly with nothing else configured. The
-editor lists the keys your kind uses under this script.
+Each device has a control kind that determines which state keys dashboard
+widgets read. Return those standard keys so every widget renders the device
+properly with no extra mapping. The device editor also lists the expected keys
+for the chosen kind below the script box.
 
-| Control | Keys |
+| Control kind | State keys |
 | --- | --- |
 | Toggle | `on` |
 | Number, Dropdown, Text, Date and time | `value` |
-| Buttons | none; a set of actions has no state behind it |
+| Buttons | None (stateless actions) |
 | Lock | `state`: `locked`, `unlocked`, `locking`, `unlocking`, or `jammed` |
 | Light | `on`, `brightness`, `color`, `color_temp`, `effect` |
-| Cover | `state`: `open`, `opening`, `closed`, `closing`, `stopped`; plus `position` and `tilt` |
-| Thermostat | `mode`, `target`, `current`, `action`, and `fan_mode` |
+| Cover | `state`: `open`, `opening`, `closed`, `closing`, `stopped`; `position`, `tilt` |
+| Thermostat | `mode`, `target`, `target_low`, `target_high` (when range mode is enabled), `current`, `action`, `fan_mode` |
 | Fan | `on`, `percentage`, `preset`, `oscillating`, `direction` |
-| Location | `state`: `home`, `not_home`, or a zone name; plus `latitude`, `longitude`, `accuracy` in metres, and `source` |
-| Media player | `state`: `off`, `on`, `idle`, `playing`, `paused`, or `buffering`; plus `volume`, `muted`, `title`, `artist`, `album`, `art` (a URL), `position` and `duration` in seconds, `position_at`, `source`, and `sources` |
+| Location | `state`: `home`, `not_home`, or a zone name; `latitude`, `longitude`, `accuracy` (meters), `source` |
+| Media player | `state`: `off`, `on`, `idle`, `playing`, `paused`, or `buffering`; `volume`, `muted`, `title`, `artist`, `album`, `art` (URL), `position` and `duration` (seconds), `position_at`, `source`, `sources` |
 
-Brightness, cover position, fan percentage, and player volume are percentages from 0 to 100,
-whatever the device counts in. A Zigbee light that counts to 254 converts here, so every light on a
-wall panel reads the same way. `color` is a hex string such as `#ff8800`, and `color_temp` is in
-kelvin. A player's `position_at` is the RFC 3339 time at which `position` was measured. Leave it out
-and the dashboard counts from when the position or the play state last changed, which drifts if
-the player reports rarely.
+Normalize `brightness`, cover `position`, fan `percentage`, and media player
+`volume` to `0`–`100` regardless of the device's native scale (for example,
+converting Zigbee's `0`–`254` brightness). `color` uses a hex string like
+`#ff8800`, and `color_temp` is in kelvin. For media players, `position_at` is
+an RFC 3339 timestamp of when `position` was measured; if omitted, dashboards
+estimate progress from when the position or playback state last changed.
 
 ```javascript
 const d = JSON.parse(payload);
@@ -75,14 +78,14 @@ return {
 };
 ```
 
-The device keeps any other key you return, and a dashboard can show it on a row of its own. That is
-how a battery level or link quality sits beside the light it belongs to.
+Any extra keys you return (such as `battery` or `linkquality`) are also stored
+and can be displayed on separate dashboard rows.
 
 ## A phone over OwnTracks
 
-OwnTracks publishes to `owntracks/<user>/<device>`. Make a device of kind Location on that topic
-with this script. Region enter and leave messages set the zone, and location updates move only the
-coordinates, so a GPS fix near a region boundary does not flip the zone.
+OwnTracks publishes to `owntracks/<user>/<device>`. Create a Location device on
+that topic with this script so region transitions update the zone while GPS
+updates move only the coordinates:
 
 ```javascript
 const m = JSON.parse(payload);
@@ -97,71 +100,83 @@ if (m._type === "location") {
 return null;
 ```
 
-Name the region at home `Home` in the app. Any other region's name becomes the zone as written, so
-list it in the device's zones to give it a label. A leave sets `not_home` even when the phone is
-still inside another region, so nest regions only if a flow sorts that out. Karakuri sets `since`
-itself when `state` changes and drops a `since` the script returns.
+Name your home region `Home` in the OwnTracks app. Other region names are
+stored as written; list them in the device's zones to give them display labels.
+Leaving any region sets `not_home` even if the phone is still inside a larger
+overlapping region, so handle nested regions in a flow if you use them.
+Karakuri updates `since` automatically whenever `state` changes and ignores any
+`since` field returned by the script.
 
 ## Availability
 
-Every device is online, offline, or unknown. The device list shows it, dashboards draw a device
-that is not online as unavailable, and the server keeps it with the device's state across restarts.
-These decide it:
+Every MQTT device has an availability status of `online`, `offline`, or
+`unknown`, persisted across restarts and reflected in the device list and on
+dashboards. Availability is determined by:
 
-- The connection. While the broker is down, every device on it is unknown.
-- An availability topic, usually the firmware's last-will topic. The device follows its online and
-  offline payloads, which default to `online` and `offline`. A JSON object whose `state` is one of
-  them also matches, which is how Zigbee2MQTT sends it. Matching is exact, so Tasmota's `LWT`
-  needs `Online` and `Offline`. Any other payload changes nothing, and the device shows it. After
-  the broker comes back, a device with a topic is unknown until the topic speaks. A retained
-  last-will message does that at once.
-- An expected reporting interval (`expect_every_s`, at least 60 seconds), for firmware whose
-  last-will never fires. A device that sends nothing for longer is offline until its next message.
-  Any message counts, including ones the script ignores. The server checks every 15 seconds.
-- Otherwise the device is online whenever its connection is up. Removing the topic or the interval
-  from a device drops what it had decided, so a rule the device no longer has cannot leave it
-  offline.
+- **Broker connection**: while the MQTT connection is down, every device on it
+  is `unknown`.
+- **Availability topic**: typically the firmware's last-will topic. Online and
+  offline payloads default to `online` and `offline` (exact match; a JSON
+  object with a matching `state` field also works, as Zigbee2MQTT publishes).
+  For Tasmota `LWT`, set `Online` and `Offline`. Unrecognized payloads are
+  logged on the device without changing availability. After a broker reconnect,
+  a device with an availability topic stays `unknown` until a message arrives
+  on that topic (a retained LWT resolves it immediately).
+- **Expected reporting interval** (`expect_every_s`, at least 60 seconds): for
+  devices without reliable LWT messages. If no message arrives on any
+  subscribed topic (including ignored messages) within that interval, the
+  device switches to `offline` until the next message. Karakuri checks
+  intervals every 15 seconds.
+- **Default**: if neither an availability topic nor an interval is configured,
+  the device is `online` whenever its broker connection is up. Removing an
+  availability topic or interval clears its previous verdict immediately.
 
-The server refuses a command to an offline device and reports when it went offline. The exception
-is a device set to send commands while offline, for a sleeping battery device that picks up queued
-commands when it wakes. Commands to an unknown device go through. The Device Availability trigger
-starts a run when a device, or any device, changes availability.
+Commands to an `offline` device are rejected with the time it went offline,
+unless **Send commands while offline** is enabled (useful for sleeping battery
+devices that pick up queued commands when they wake). Commands to an `unknown`
+device are allowed through. Use the **Device Availability** trigger node to run
+a flow when availability changes.
 
 ## Zigbee2MQTT devices
 
-**Add from Zigbee2MQTT** in the device settings, or the `discover_zigbee2mqtt_devices` and
-`add_zigbee2mqtt_devices` MCP tools, read the device list Zigbee2MQTT retains on
-`<base>/bridge/devices`. The base topic is `zigbee2mqtt` unless yours differs. Reading publishes
-nothing. The list shows each device's model, power source, the kind it would be added as, and the
-other values it reports. It leaves out the coordinator, and you cannot add a device that is
-unsupported, still being interviewed, disabled, or already added. With auto import on the MQTT
-connection, every Zigbee2MQTT device and every device announcing itself with Home Assistant MQTT
-discovery is added without picking it; the Device auto import guide under **Help** covers it.
+Open **Settings > Devices > Add from Zigbee2MQTT** (or call
+`discover_zigbee2mqtt_devices` and `add_zigbee2mqtt_devices` over MCP) to read
+the retained device list on `<base>/bridge/devices` (default base topic
+`zigbee2mqtt`). Discovery is read-only and publishes nothing. It displays each
+device's model, power source, inferred control kind, and extra properties,
+excluding the coordinator and any unsupported, uninterviewed, disabled, or
+already-imported devices. To import Zigbee2MQTT and Home Assistant MQTT
+discovery devices automatically, enable auto import on the MQTT connection; see
+[Device auto import](device-auto-import.md).
 
-An added device is an ordinary MQTT device. Its kind comes from the device's main capability: a
-light, switch, cover, lock, fan, or thermostat first, then a contact, occupancy, leak, or similar
-sensor, then a button's last `action`, then the first reading Zigbee2MQTT does not mark as a
-setting or a diagnostic. The state keeps every other property, such as battery, power, energy, and
-link quality, under its own name, ready for a row of its own. The generated state script converts
-brightness to a percentage, mireds to kelvin, and xy colour to hex. The generated payload script
-publishes to `<base>/<ieee address>/set`, which Zigbee2MQTT accepts in place of the friendly name.
-The availability topic is `<base>/<friendly name>/availability`.
+An imported Zigbee2MQTT device is a standard MQTT device. Karakuri picks its
+primary control kind from its main capability (light, switch, cover, lock, fan,
+or thermostat first; then binary sensors such as contact, occupancy, or leak;
+then a button's `action`; then the first non-diagnostic reading). All other
+properties (battery, power, energy, link quality) are kept in state under their
+original keys. The generated state script converts brightness to `0`–`100`,
+mireds to kelvin, and XY color to hex. The generated payload script publishes
+to `<base>/<ieee address>/set`, and the availability topic uses
+`<base>/<friendly name>/availability`.
 
-Turn on availability in Zigbee2MQTT's settings for its devices to report offline. Without it, set
-an expected reporting interval on the device instead.
+Enable availability in Zigbee2MQTT's own settings if you want devices to report
+offline; otherwise configure an expected reporting interval on the device.
 
-Added devices follow Zigbee2MQTT. A rename moves the state and availability topics that use the old
-friendly name and keeps the karakuri name, the scripts, and topics you added. A device whose
-availability topic you cleared follows a rename made while the server is running. When a device
-leaves the list, karakuri marks it missing and shows it unavailable until it returns. It never
-deletes the device. **Regenerate** on the device, or `regenerate_mqtt_device`, rebuilds the kind,
-options, scripts, and topics from Zigbee2MQTT's current description, replacing your edits to them.
-A device with a second switch or socket gets the first as its control and the second as a field.
-To command the second one, add another device by hand.
+Karakuri tracks Zigbee2MQTT bridge updates automatically. Renaming a device in
+Zigbee2MQTT updates its state and availability topics while keeping your
+Karakuri device name, scripts, and custom topics. If a device disappears from
+Zigbee2MQTT's bridge list, Karakuri marks it missing and unavailable until it
+returns (it is only deleted if auto import is enabled with **Remove after**
+configured). Clicking **Regenerate** (or calling `regenerate_mqtt_device`)
+rebuilds the device's kind, options, scripts, and topics from Zigbee2MQTT's
+current definition, overwriting manual edits. For multi-gang switches, the
+first endpoint becomes the primary control and the others appear as extra state
+fields; add a second device manually if you need to command the extra endpoints
+directly.
 
 ## Several topics
 
-`topic` lets one device read everything it publishes, across as many topics as it uses.
+Use `topic` to handle devices that split attributes across multiple topics:
 
 ```javascript
 if (topic.endsWith("/brightness")) return { brightness: Number(payload) };
@@ -170,11 +185,12 @@ if (topic.endsWith("/state")) return JSON.parse(payload);
 return null;
 ```
 
-Declare the topic as `home/lamp/#` and this one script covers all of them.
+Subscribe the device to `home/lamp/#` so this single script covers all three.
 
 ## Working from the last value
 
-`meta.state` is what the device holds right now, which a running total or a delta needs.
+Read `meta.state` (or `state`) when you need to compute a running total or
+delta from the previous state:
 
 ```javascript
 const { state } = meta;
@@ -183,8 +199,9 @@ return { total: (state.total || 0) + Number(payload) };
 
 ## Binary payloads
 
-A body that is not valid text arrives base64-encoded with `meta.binary` set. The sandbox has no
-`atob` or `Buffer`, so a device that sends bytes decodes them in the script.
+If an incoming message is not valid UTF-8, `payload` arrives base64-encoded and
+`meta.binary` is `true`. Because the JavaScript sandbox does not include `atob`
+or `Buffer`, decode base64 in the script when reading raw bytes:
 
 ```javascript
 function decodeBase64(text) {
@@ -210,20 +227,21 @@ if (meta.binary) {
 
 ## Retained messages
 
-A broker keeps the last retained message on a topic and hands it to every new subscriber. That is
-how a device that reports only changes still has a value after karakuri restarts. A device that
-reports events should not replay them. A bridge that publishes button presses retained would replay
-yesterday's press every time karakuri reconnects. Skip those messages with `retained`.
+Brokers replay retained messages whenever Karakuri subscribes, which restores
+state for devices that only publish on change. For stateless event messages
+such as button presses, check `retained` so reconnecting does not replay an old
+button press:
 
 ```javascript
 const d = JSON.parse(payload);
-if (retained && d.action) return null;   // a replayed press, not a new one
+if (retained && d.action) return null;
 return d;
 ```
 
 ## Testing it
 
-**Test** in the editor opens the message the script receives, as JSON you can edit:
+Click **Test** in the device editor to run the script against an editable JSON
+sample:
 
 ```json
 {
@@ -233,38 +251,34 @@ return d;
 }
 ```
 
-Set `"retained"` to `true` to test a message the broker replayed. Add a `"state"` object to stand
-in for what the device already holds, which is what `meta.state` reads. Running shows what the
-script printed and what it returned, so use `console.log` to see inside it. The test subscribes to
-nothing, changes no state, and leaves the running device untouched. A script that ignores the
-message reports `{ "action": "ignored" }`, so you can tell it chose to ignore the message and did
-not fail.
+Set `"retained": true` to test replayed messages, or include a `"state"` object
+to populate `meta.state`. Test runs display `console.log` output alongside the
+returned object without subscribing to the broker or modifying the live device.
+If the script returns `null` or `undefined`, the test output reports
+`{ "action": "ignored" }`.
 
-## When it goes wrong
+## Error handling
 
-A script that does not compile, throws, runs out of time, or returns something other than an
-object fails the message. The device's state does not change, so the last good values stay. The
-server logs the failure once, not once per message, and sends it to any dashboard watching the
-device.
+If a script has a syntax error, throws an exception, times out, or returns a
+non-object value, the message fails and the device keeps its last valid state.
+Karakuri logs the error once (avoiding log spam on repeated identical failures)
+and surfaces it to dashboards watching the device.
 
-## Notes
+## Runtime details
 
-The script is JavaScript, run on the server in the same sandbox a script node uses, with no
-network and no filesystem. It has 250 ms per message unless the device's **State script limit**
-says otherwise (50 to 5000 ms). It runs for every message on every topic the device declares, so
-keep it to reading, and raise the limit only for a device whose messages are large, such as an
-energy meter's full document.
-
-A device asks the broker for its **State QoS** (0, 1, or 2) on its topics and availability topic.
-A broker may grant less, and the device editor shows when it did.
-
-A device listens from the moment you save it, whether or not a dashboard is open. A device that
-reports only what changed cannot be caught up later.
-
-The server stores a device's merged state at most every five seconds and restores it when the
-server starts. Until the device reports again, the restored values are stale. A device read through
-REST or MCP carries `stale` and `reported_at`, the `mqtt-device-get` node adds `meta.stale` and
-`meta.reported_at`, and dashboards label the value as last known. Restoring is not a report, so
-`mqtt-device-changed` does not fire for it, and `meta.state` in the next script run is the restored
-state. Changing a device's control kind discards its stored state, since values decoded for one kind
-may not fit another.
+- **Sandbox and timeout**: state scripts run in the same JavaScript sandbox as
+  the script node, with no network or filesystem access. The default timeout is
+  250 ms per message, configurable per device via **State script limit** (50 to
+  5000 ms). Raise the limit only for devices publishing large payloads.
+- **QoS**: devices subscribe to their state and availability topics at the
+  configured **State QoS** (`0`, `1`, or `2`). If the broker grants a lower
+  QoS, the device editor displays the granted level.
+- **Always listening**: devices subscribe as soon as they are saved, whether or
+  not any dashboard is open.
+- **State persistence**: Karakuri flushes merged device state to disk at most
+  every five seconds and reloads it on startup. Restored values are marked
+  stale until the device publishes again (REST and MCP include `stale` and
+  `reported_at`, `mqtt-device-get` adds `meta.stale` and `meta.reported_at`,
+  and dashboards label the value as last known). Restoring on startup does not
+  fire `mqtt-device-changed`, and `meta.state` starts with the restored state.
+  Changing a device's control kind clears its stored state.

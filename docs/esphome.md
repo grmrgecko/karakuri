@@ -1,98 +1,101 @@
 # ESPHome
 
-An ESPHome connection talks to one ESPHome node over its native API, as Home
-Assistant does, so the node needs no change and Home Assistant can stay
-connected to it at the same time. The node's entities can be added as devices
-beside MQTT and Zigbee2MQTT devices, and flows can call the node's actions.
+An ESPHome connection communicates with a single ESPHome node over its native
+API (the same protocol Home Assistant uses), so the firmware needs no changes
+and Home Assistant can stay connected at the same time. You can import the
+node's entities as Karakuri devices and call or receive actions in flows.
 
 ## Connecting
 
-Add a connection of kind **ESPHome** under **Connections**:
+Add a connection of kind **ESPHome** under **Settings > Connections**:
 
-| Field | Meaning |
+| Field | Description |
 | --- | --- |
-| Host | The node's address or name, such as `garage-controller.local`. **Find nodes** lists the nodes announcing themselves on the server's network and fills host and port. Nodes on another subnet do not answer the search, so type their address. |
-| Port | 6053 unless the node's `api:` block sets another. |
-| Encryption key | The base64 key from the node's `api: encryption: key:`. Stored encrypted and never shown again. |
-| Password | The legacy API password, for nodes from before encryption keys. Leave it empty when the node uses a key. |
+| Host | Node hostname or IP address, such as `garage-controller.local`. Click **Find nodes** (or call `discover_esphome_nodes` over MCP) to discover nodes advertising via mDNS on the server's local subnet and fill in host and port. Nodes on other subnets must be entered by address. |
+| Port | `6053` by default, unless overridden in the node's `api:` config. |
+| Encryption key | Base64 key from `api: encryption: key:` in the node's YAML. Stored encrypted and never shown again. |
+| Password | Legacy API password for nodes that predate encryption keys. Leave empty when using an encryption key. |
 
-**Test** connects once and reports the node's name, board, ESPHome version,
-MAC address, and entity count, or why it failed: `connection refused` when
-nothing listens, `wrong key` when the encryption handshake fails, `the node
-requires an encryption key` when the key is missing, or `invalid password`.
+Clicking **Test** connects once and reports the node name, board, ESPHome
+version, MAC address, and entity count, or reports the failure (`connection
+refused`, `wrong key`, `the node requires an encryption key`, or `invalid
+password`).
 
-The connection stays open. It pings the node every 20 seconds and counts the
-node gone when a ping goes unanswered for 10. It then reconnects on its own,
-waiting 1 second and doubling up to a minute, and looks the node up by name on
-the network in case its address changed.
+The connection stays open continuously, pinging the node every 20 seconds and
+marking it disconnected if a ping goes unanswered for 10 seconds. It then
+reconnects automatically with exponential backoff from 1 second up to 60
+seconds, re-resolving the hostname on the network in case the node's IP address
+changed.
 
 ## Entities as devices
 
-**Settings, Devices, Add from ESPHome** (or `discover_esphome_entities` and
-`add_esphome_entities` with the ESPHome connection) lists a connected node's
-entities with the device kind each becomes. Every entity that can be added
-starts ticked. Devices are named after the node and the entity, such as
-`garage Porch`, and can be renamed. With auto import on the connection, every
-entity is added when the node connects, without opening the list; the Device
-auto import guide under **Help** covers it.
+Open **Settings > Devices > Add from ESPHome** (or use
+`discover_esphome_entities` / `add_esphome_entities`, or `discover_entities` /
+`add_entities` over MCP) to list a connected node's entities and the device kind
+each becomes. All supported entities start checked and default to `<node>
+<entity>` (for example, `garage Porch`), which you can rename. To add every
+entity automatically on connect, enable auto import on the connection; see
+[Device auto import](device-auto-import.md).
 
-| ESPHome entity | Device kind | Takes commands |
+| ESPHome entity | Device kind | Accepts commands |
 | --- | --- | --- |
-| switch | Toggle | yes |
-| binary_sensor | Toggle, labelled by device class (door: Open and Closed, motion: Detected and Clear) | no |
-| light | Light, with brightness, colour, colour temperature, and effects as the node supports | yes |
-| cover | Cover, with position and tilt when supported | yes |
-| fan | Fan, with speed as a percentage of the node's speed steps, oscillation, direction, and presets | yes |
-| lock | Lock | yes, unless it needs a code |
-| climate | Thermostat, with modes, target or range, current temperature, action, and fan modes | yes |
-| number | Number, with the node's bounds, step, and unit | yes |
-| select | Dropdown | yes |
-| text | Text | yes |
-| button | Buttons, one button | yes |
-| sensor | Number reading with the node's unit and precision | no |
-| text_sensor | Text reading | no |
-| event | Text reading of the last event type | no |
-| media_player | Media player, with volume, mute, stop, and power as the node reports them | yes |
+| `switch` | Toggle | Yes |
+| `binary_sensor` | Toggle (labeled by device class, such as Open/Closed for `door` or Detected/Clear for `motion`) | No |
+| `light` | Light (brightness, color, color temperature, and effects as supported) | Yes |
+| `cover` | Cover (position and tilt when supported) | Yes |
+| `fan` | Fan (speed mapped to a percentage of speed steps, oscillation, direction, and presets) | Yes |
+| `lock` | Lock | Yes, unless a code is required |
+| `climate` | Thermostat (modes, target or range, current temperature, action, and fan modes) | Yes |
+| `number` | Number (inherits min, max, step, and unit) | Yes |
+| `select` | Dropdown | Yes |
+| `text` | Text | Yes |
+| `button` | Buttons (single button) | Yes |
+| `sensor` | Number (read-only, inherits unit and precision) | No |
+| `text_sensor` | Text (read-only) | No |
+| `event` | Text (read-only, last event type) | No |
+| `mediaplayer` | Media player (volume, mute, stop, and power as reported) | Yes |
 
-Alarm panels, sirens, valves, update entities, date and time entities, and
-cameras are listed but cannot be added yet. ESPHome's API carries a media
-player's state, volume, and mute but no track details, next or previous, seek,
-or source. Those controls are off, karakuri refuses a skip before sending it,
-and an announcement plays as `playing`.
+Alarm panels, sirens, valves, update entities, date/time entities, and cameras
+appear in discovery lists but cannot be imported as devices yet. Because
+ESPHome's native API exposes media player state, volume, and mute without track
+metadata, skip, seek, or source controls, those unsupported controls stay
+disabled, Karakuri rejects skip commands locally, and announcements report as
+`playing`.
 
-An ESPHome device works like any device: dashboard rows, conditions, history
-forwarding, and the Device Value, Command Device, Device Changed, and Device
-Availability nodes. Karakuri checks a command against the kind, then sends it
-to the node. The device's value changes when the node reports the new state,
-never before.
+Imported ESPHome devices work anywhere other Karakuri devices do: dashboard
+widgets, visibility conditions, history forwarding, and the Device Value,
+Command Device, Device Changed, and Device Availability nodes. Karakuri
+validates commands against the device kind before sending them and updates the
+stored value only when the node reports the new state back.
 
-A device follows its entity by object ID, which survives reflashing. When a
-node no longer lists an entity, the entity's device is marked missing and drawn
-as unavailable until the entity returns.
+Devices track entities by `object_id`, which persists across firmware reflashes.
+If a reflash removes an entity, its device is marked missing and shown as
+unavailable until the entity returns.
 
-A device is online while its node is connected and unknown while it is not.
-The connection status trigger and Device Availability both see the change.
-After a restart, devices show their earlier values marked stale until the node
-reports.
+Devices report online while their node is connected and unknown while
+disconnected, triggering both Connection Status and Device Availability nodes.
+After a Karakuri restart, devices display their last known values marked stale
+until the node reports fresh state.
 
 ## Nodes
 
-Nodes are in the **ESPHome** folder.
+ESPHome nodes are located in the **ESPHome** folder:
 
-**ESPHome Action** calls one of the node's own actions, declared under
-`api: actions:` in its YAML. `call_esphome_action` does the same over MCP. Give
-arguments by name. Karakuri checks them against the declared types (bool, int,
-float, string, and lists of them). A string that is one whole `{{ }}` keeps
-the expression's type, so `"times": "{{ payload.count }}"` sends a number.
+- **ESPHome Action** (`esphome-action`) calls a custom action declared under
+  `api: actions:` in the node's YAML (`call_esphome_action` does the same over
+  MCP). Pass arguments by name; Karakuri validates them against the declared
+  types (`bool`, `int`, `float`, `string`, and lists of each). A field
+  containing a single `{{ }}` expression preserves its resolved type, so
+  `"times": "{{ payload.count }}"` sends an integer:
 
-```json
-{ "connection": "<esphome connection>", "action": "beep", "args": { "times": "{{ payload.count }}" } }
-```
+  ```json
+  { "connection": "<esphome connection>", "action": "beep", "args": { "times": "{{ payload.count }}" } }
+  ```
 
-**ESPHome Node Action** starts a run when a node calls `homeassistant.action`
-or fires `homeassistant.event`, which a node uses to ask Home Assistant to act.
-The message carries `action`, `data`, `is_event`, `connection_id`, and `node`.
-Set `action` to take only that name.
+- **ESPHome Node Action** (`esphome-node-action`) triggers when a node calls
+  `homeassistant.action` or fires `homeassistant.event`. The payload contains
+  `action`, `data`, `is_event`, `connection_id`, and `node`. Set the `action`
+  filter to listen for one specific action name.
 
 ## Limits
 
@@ -100,5 +103,5 @@ Set `action` to take only that name.
 | --- | --- |
 | Entities per node | 500 |
 
-The integration has no Bluetooth proxy, voice assistant, camera streams, or
-firmware updates, and does not include the ESPHome dashboard or compiler.
+Karakuri does not implement ESPHome's Bluetooth proxy, voice assistant, camera
+streams, firmware updates, or the ESPHome dashboard and compiler.

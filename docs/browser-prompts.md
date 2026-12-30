@@ -1,19 +1,22 @@
 # Browser prompts
 
-Browser prompt is a server node under Utility. It opens a question in the selected
-agent user's default browser and holds the incoming message until someone presses
-a button. Parallel branches keep running. The held message leaves only through the
-pressed button's output, and an unwired output ends the branch.
+**Browser prompt** (`browser-prompt`, in the **Utility** folder) opens a
+question in a remote agent user's default browser and pauses the incoming
+message until someone clicks a button. Other parallel branches in the flow keep
+running. When a button is clicked, the held message continues out through that
+button's output port; an unwired button port ends that branch.
 
-## Configure a question
+## Configuring a question
 
-Choose an agent that advertises Open URL. The agent needs an interactive desktop
-session. Set Browser base URL if `server.base_url` is not reachable from that
-machine. Use an http or https server origin without a path. For a remote host, use
-the server's LAN address or DNS name, not localhost. The node needs no agent update
-and no Karakuri browser login.
+Select a remote agent that advertises **Open URL** and runs inside an
+interactive desktop session. If `server.base_url` is not reachable from that
+agent's machine, set **Browser base URL** to an `http://` or `https://` origin
+with no path (for a remote host, use the server's LAN IP or DNS name instead of
+`localhost`). No agent update and no Karakuri login in that browser are
+required.
 
-Title and Instructions accept `{{ }}` expressions against the incoming message:
+**Title** and **Instructions** both support `{{ }}` expressions evaluated
+against the incoming message:
 
 ```markdown
 # Pump needs attention
@@ -28,72 +31,74 @@ The action failed: {{meta.error}}
 [Service instructions](attachment:service-guide.pdf)
 ```
 
-Instructions opens the script editor with Markdown highlighting, line numbers, undo
-and redo, Find & replace, and Ctrl/Cmd+Enter to save. It highlights headings,
-emphasis, links, and code, and fenced JavaScript, JSON, Python, shell, and YAML
-blocks get their language's highlighting. Write and Preview share one document and
-keep the cursor and editing history.
+**Instructions** opens in a Markdown editor with syntax highlighting (including
+fenced JavaScript, JSON, Python, shell, and YAML blocks), line numbers,
+undo/redo, Find & replace, and `Ctrl/Cmd+Enter` to save. The Write and Preview
+tabs share one document and preserve your cursor and undo history.
 
-Attach image or file inserts a reference at the cursor. Pasting or dropping a file
-also attaches it. Embed inserts an image, Link inserts a download, and Remove
-deletes the attachment and its references. PNG, JPEG, GIF, and WebP embed. Every
-other format, including SVG and HTML, downloads. An uploaded image's content must
-match its declared format.
+Use **Attach image or file** (or paste/drop a file) to insert an attachment
+reference at the cursor. **Embed** inserts an inline image, **Link** inserts a
+download link, and **Remove** deletes the attachment along with its references.
+PNG, JPEG, GIF, and WebP files embed inline (image bytes are verified against
+their declared format); all other file types, including SVG and HTML, serve as
+downloads.
 
-Attachments live in the node config, so drafts, frozen deployments, and exported
-flows carry the same files. A node holds at most 20 files, each up to 8 MiB, with
-32 MiB of decoded data in total. Rendered instructions are limited to 64 KiB and the
-title to 1024 UTF-8 bytes. Each saved version stores its own copy of these bytes.
+Attachments are stored inside the node configuration, so drafts, deployed
+versions, and exported flow JSON files carry them along. Limits:
+
+- Up to 20 attachments per node (8 MiB each, 32 MiB total decoded data).
+- Rendered instructions up to 64 KiB; title up to 1024 UTF-8 bytes.
+- Each saved flow version stores its own copy of attachment bytes.
 
 ## Buttons and feedback
 
-A new node has Retry, Bypass, and Stop buttons. Add your own or change the labels.
-Each button's Output ID is its stable graph handle, so changing a label or
-reordering buttons keeps the wiring. Changing an ID means rewiring it, and removing
-a wired button invalidates its edge. A node has 1 to 12 buttons. Error is reserved
-for failures.
+New nodes start with **Retry**, **Bypass**, and **Stop** buttons, which you can
+rename, reorder, or replace (1 to 12 buttons per node; `error` is reserved for
+failures). Each button's **Output ID** is its stable edge handle: renaming a
+label or reordering buttons keeps edges intact, while changing an Output ID
+requires rewiring and deleting a wired button invalidates its edge.
 
-A button's name does not decide what happens next. A Retry branch must lead to a new
-downstream action or an intentional new run. A back-edge to a node that already ran
-cannot retry it, because each node runs at most once per run. Bypass can lead to the
-next step, and an unwired Stop output ends that branch. To suppress later prompts,
-wire Stop to a flow or global variable setter and check that value before the next
-request.
+Button names carry no built-in behavior; your wiring decides what happens next.
+Because each node executes at most once per run, wire a **Retry** output to a
+downstream retry action or a new run (a back-edge to an already-executed node
+will not re-run it). Wire **Bypass** to skip ahead, leave **Stop** unwired to
+end the branch, or wire **Stop** to set a flow/global variable to suppress
+future prompts.
 
-Written feedback adds a text field, and Require feedback rejects a blank response.
-Feedback is limited to 4096 UTF-8 bytes. Outputs keep the payload, topic, metadata,
-message identity, and group, and add this record:
+Enable **Written feedback** to show a text input on the prompt page, and
+**Require feedback** to reject empty submissions (capped at 4096 UTF-8 bytes).
+Every button output preserves the incoming payload, topic, metadata, message
+ID, and group, and adds `meta.browser_prompt`:
 
 ```json
 {"browser_prompt":{"id":"retry","label":"Retry","text":"Cable reconnected",
  "request_id":"...","answered_at":"2026-10-06T20:00:00Z"}}
 ```
 
-The record is `meta.browser_prompt`. The original action's failure details stay in
-the message on every button output.
+Any upstream failure metadata remains attached on every button output.
 
 ## Timeouts and cancellation
 
-Answer timeout defaults to 15m and accepts 1s through 24h. A timeout, invalid
-config, disconnected agent, or failed browser launch goes to Error. A browser
-process that starts has not necessarily loaded the page, and a page that cannot
-reach the server eventually times out. Closing the tab also leaves the question
-unanswered. A timeout never selects a default button.
+**Answer timeout** defaults to `15m` and accepts `1s` through `24h`. Timeouts,
+invalid configuration, disconnected agents, and browser launch failures route
+to the **Error** port. Launching the browser process does not guarantee the
+page loaded; if the browser cannot reach the server or the user closes the tab,
+the prompt eventually times out without selecting a default button.
 
-A waiting question does not hold up other runs of the flow. Canceling the run,
-disabling or redeploying the flow, or restarting the server invalidates unanswered
-links, and requests do not resume after a restart. The wait happens on the server,
-so once the browser has opened, an agent disconnect alone does not cancel the
-request. A standalone node test still stops after at most two minutes, whatever
-Answer timeout says.
+A pending prompt does not block other runs of the flow. Canceling the run,
+disabling or redeploying the flow, or restarting the server invalidates any
+unanswered prompt links (pending prompts do not survive restarts). Because the
+wait runs on the server, an agent disconnecting after the browser opens does
+not cancel the prompt. Standalone node tests are capped at 2 minutes regardless
+of **Answer timeout**.
 
-## Request access
+## Prompt link security
 
-The browser URL holds a random single-use token. It grants access to that pending
-question, its attachments, and one response, and nothing else. It cannot sign in or
-call other APIs. Treat the link like a password while the question is open. The
-prompt page has no app navigation and no account session. Invalid, answered,
-expired, and canceled links return unavailable. Only that link serves the
-attachments, and an answer cannot submit a button ID the node does not declare. At
-most 128 questions can be pending at once, and requests past that fail through
-Error.
+Each prompt URL embeds a random single-use token scoped strictly to that
+pending question, its attachments, and one response. It grants no Karakuri
+login or other API access, and the prompt page shows no app navigation. Treat
+an open prompt link like a temporary password. Answered, expired, canceled, or
+unknown links return an unavailable page, attachments are served only through
+that active link, and submissions with undeclared button IDs are rejected. At
+most 128 prompts can be pending server-wide at once; additional requests route
+to **Error**.

@@ -7,106 +7,103 @@
 [Website](https://karakuri.moe) · [Documentation](https://karakuri.moe/docs.html) ·
 [Releases](https://github.com/grmrgecko/karakuri/releases)
 
-Karakuri is a home automation flow engine and dashboard. A flow wires triggers,
-logic, and actions together on a canvas, and every node can carry a retry policy
-with attempts, delay, and backoff. A node that still fails can route its message
-onto an error branch, and a flow can name an error-handler flow that runs when it
-fails. The editor is a node graph built on Svelte Flow. Flows work with Home
-Assistant, openHAB, ESPHome, MQTT and Zigbee2MQTT devices, and Frigate cameras.
-Remote machine agents bring the rest of the house's computers into the same
-flows: a NAS, a Windows PC, a Mac, or a Raspberry Pi enrolls once, and its
-commands, files, services, network, and desktop become nodes beside the lights
-and sensors. Dashboards built in the same app show live state and control
-devices from wall tablets and browsers, and the server can render any dashboard
-to an image for screens that cannot run a browser.
+Karakuri is a home automation flow engine and dashboard built around explicit
+error handling. Flows connect triggers, logic, and actions on a Svelte Flow
+node-graph canvas, where retryable nodes carry per-node retry policies with
+attempts, delay, and backoff. Exhausted retries can route messages down an
+error branch, and flows can designate a separate error-handler flow for
+unhandled failures.
+
+Karakuri integrates with Home Assistant, openHAB, ESPHome, MQTT and
+Zigbee2MQTT devices, and Frigate cameras. Remote agents bring your other
+machines (Linux, macOS, Windows, FreeBSD, or Raspberry Pi) into the same flows,
+exposing commands, scripts, files, services, network probes, and desktop
+automation alongside your home devices. Built-in dashboards provide live state
+and control for browsers and wall tablets, and headless rendering turns any
+dashboard into an image for e-ink displays and photo frames.
 
 ## Features
 
-- **Flow editor.** Drag nodes onto a canvas, fill in each node's config form, and
-  watch validation and the run panel update node states while a run executes.
-- **Retries and failure routing.** Each node takes a retry policy with max
-  attempts, delay, exponential backoff, and a delay cap. A node that exhausts its
-  retries can send the message out its failure branch so the run continues, and a
-  flow can name an error-handler flow that runs on unhandled failures.
-- **Remote machine agents.** Install the agent on another computer and enroll
-  it with a one-time join token, and that machine's capabilities show up in the
-  editor as nodes that run on it:
-  - Commands and scripts with the machine's own interpreters (Bash, Python,
-    Node, PowerShell, cmd), with output returned to the run and the process tree
-    stopped when the run is cancelled.
-  - Files: read, write, list, watch a directory, and tail a log that keeps its
-    place through rotation and restarts.
-  - Services and processes: systemd, launchd, and Windows services with
-    confirmed state changes, process lists, and triggers on processes starting
-    or stopping.
-  - Network probes and HTTP requests sent from that machine's network.
-  - The desktop: keyboard, mouse, screenshots, windows, clipboard,
-    notifications, dialogs, media players, and the screen lock, plus GUI
-    automation through the accessibility tree and on-screen image matching.
-  - Questions put to a person in that machine's browser, with the flow
-    continuing on their answer.
+- **Flow editor.** Build flows on a visual canvas with live validation, typed
+  ports, config forms, and per-node execution states during runs.
+- **Retries and failure routing.** Configure max attempts, delay, exponential
+  backoff, delay caps, and jitter per node. Route failures down a node's
+  `error` branch to recover inline, or attach an error-handler flow for
+  unhandled failures.
+- **Remote machine agents.** Enroll a host once with a single-use join token
+  to expose its capabilities as flow nodes:
+  - Commands and scripts using local interpreters (Bash, Python, Node,
+    PowerShell, `cmd`), returning captured output and terminating the process
+    tree on cancellation.
+  - File operations: read, write, list, watch directories, and tail logs across
+    rotation and restarts.
+  - Services and processes: systemd, launchd, and Windows services with state
+    confirmation, process listings, and process start/stop triggers.
+  - Network probes and HTTP requests executed from that host's network.
+  - Desktop and GUI automation: keyboard, mouse, screenshots, window
+    management, clipboard, notifications, dialogs, media controls, screen lock,
+    accessibility tree inspection, and on-screen image matching.
+  - Interactive browser prompts asking a person on that host a question and
+    continuing the flow based on their choice.
 
-  Agents run on Linux, macOS, Windows, and FreeBSD on amd64 and ARM, including
-  32-bit Raspberry Pi, or in a container. They connect over mutual TLS, belong to
-  whoever enrolled them until shared, can have any node type turned off, and
-  update themselves. An agent acts as the account it is installed for and is not
-  sandboxed.
-- **Drafts and deployed versions.** Edits go to a draft. Deploy freezes an
-  immutable numbered version, and triggers arm against that version. Version
-  history restores any version back into the draft in one click.
-- **Test runs.** Run the draft from the editor, replay a run from any node with the
-  last run's outputs as its inputs, cancel live runs, and re-run the last run's
-  trigger payload against the deployed graph.
-- **Subflows.** Group nodes into a local subgraph, or promote it to a shared library
-  subflow that other flows reuse. Subflows declare interface ports.
-- **Export and import.** Download any flow as a self-contained JSON document, with
-  shared subflows embedded and declared connection fields cleared, and import it on
-  another instance.
-- **Sandboxed scripts.** The script node runs JavaScript, Python, or Bash in
-  interpreters with no filesystem, process, or environment access. HTTP goes
-  through the host and follows a three-level network policy. Flow scripts in all
-  three languages can call eligible nodes through generated functions or commands,
-  with completion, hover, and verification in the editor. A synchronous webhook can
-  let a script compute the HTTP response.
+  Agents run on Linux, macOS, Windows, and FreeBSD (`amd64`, `arm64`, and
+  32-bit `armv7`), or in Docker. They authenticate over mutual TLS, support
+  per-agent sharing and disabling specific node types, and update themselves
+  when running as a service. Agents run unsandboxed under their OS account.
+- **Drafts and deployed versions.** Edits save to a draft while live triggers
+  run against an immutable numbered deployed version. Restore any prior version
+  into the draft with one click.
+- **Test runs.** Test drafts directly from the editor, test individual nodes
+  in isolation, cancel active runs, and inspect per-node run history.
+- **Subflows.** Group nodes into local subgraphs or promote them into shared
+  library subflows with typed interface ports.
+- **Export and import.** Export any flow as self-contained JSON (with shared
+  subflows embedded and connection secrets cleared) to import on another
+  instance.
+- **Sandboxed scripts.** Run JavaScript, Python (CPython 3.12 on WASI), or
+  Bash in embedded interpreters with no host filesystem, process, or
+  environment access. Outbound HTTP follows a three-level network policy
+  (`full`, `bogons`, `none`). Server flow scripts can also call eligible flow
+  nodes through a generated SDK with editor completion, hover docs, and static
+  checks. Synchronous webhooks let flows compute HTTP responses directly.
 - **Integrations.** Home Assistant entities, services, events, areas, and
-  Assist conversations; openHAB items; ESPHome nodes over their native API;
-  MQTT topics and devices, with Zigbee2MQTT and Home Assistant MQTT discovery
-  devices added in one step; Frigate cameras, events, and reviews. Connections
-  also reach Prometheus, InfluxDB, and PostgreSQL for history and charts, ICS,
-  CalDAV, and Google calendars, notification services, AI providers, and MCP
-  servers. Every connection's credentials are encrypted at rest and its status
-  is live.
-- **Device auto import.** A connection can add every device it reports on its
-  own, including ones that appear later, and remove the ones it has not
-  reported for a set time.
-- **Dashboards.** A grid editor for wall-tablet control panels built from
-  web-component widgets: clocks, media players, cameras, charts, buttons, and
-  entity cards with live state and tap-to-toggle for Home Assistant entities,
-  openHAB items, ESPHome and MQTT devices, and Karakuri controls. Each user picks
-  one of 31 bundled CSS themes, and a dashboard can be shared with users, groups,
-  or the public.
-- **Dashboard renders.** The server turns any dashboard into a PNG, JPG, PDF, GIF,
-  BMP, or TIFF at the size a URL names, for e-ink panels, photo frames, wiki pages,
-  and chat messages. Schedules render on their own and serve the latest image from
-  a fixed address. A render can only view its dashboard, never press a control.
-- **MCP.** An AI assistant can operate Karakuri over the Model Context Protocol at
-  `/mcp`. It can author and deploy flows, read per-node run failures, and manage
-  controls, connections, devices, and dashboards. The same permissions the API
-  enforces apply, plus an `api:mcp:use` permission an admin grants per group.
-- **Operations.** Prometheus `/metrics`, structured logging, backups, role-based
-  permissions, API keys, and a WebSocket event stream.
+  Assist conversations; openHAB items; ESPHome native API nodes; MQTT topics
+  and devices (with one-step Zigbee2MQTT and Home Assistant MQTT discovery
+  import); Frigate NVR cameras, events, and reviews; Prometheus, InfluxDB, and
+  PostgreSQL time-series history; ICS, CalDAV, and Google calendars; 35+
+  notification services (many with two-way bot messaging); AI providers; and
+  MCP servers. Connection credentials are encrypted at rest.
+- **Device auto import.** Automatically import devices reported by MQTT,
+  ESPHome, Frigate, Home Assistant, or openHAB connections as they appear, and
+  optionally remove devices that stop reporting.
+- **Dashboards.** Grid and region-based editor for wall panels using
+  web-component widgets (clocks, media players, cameras, charts, buttons, and
+  entity cards) across 31 bundled CSS themes, with per-user, group, public, and
+  Home Assistant sidebar sharing.
+- **Dashboard renders.** Render any dashboard to PNG, JPEG, PDF, GIF, BMP, or
+  TIFF at arbitrary dimensions for e-ink screens, photo frames, and chat
+  embeds, on demand or on a schedule. Renders are read-only and never operate
+  controls.
+- **MCP server.** Operate Karakuri from AI assistants over the Model Context
+  Protocol at `/mcp` (authoring flows, inspecting run failures, managing
+  controls, connections, devices, and dashboards) under standard API
+  permissions plus `api:mcp:use`.
+- **Operations.** Prometheus `/metrics`, structured JSON/console logging,
+  encrypted age/zstd backups, role-based access control, scoped API keys, and
+  live WebSocket event streams.
 
 ## Getting started
 
-[docs/getting-started.md](docs/getting-started.md) covers every install method
-and database in detail. The short versions follow.
+See [docs/getting-started.md](docs/getting-started.md) for complete setup
+instructions and database configuration. Quick starts follow.
 
 ### Install a release
 
-Download the server archive for your platform from
-[Releases](https://github.com/grmrgecko/karakuri/releases). It runs on Linux and
-macOS (amd64 and arm64) and on Windows (amd64). On Linux or macOS, unpack it and
-install:
+Download the archive for your platform (`linux` or `darwin` on `amd64`/`arm64`,
+or `windows` on `amd64`) from
+[Releases](https://github.com/grmrgecko/karakuri/releases).
+
+On **Linux** (system install):
 
 ```sh
 tar xzf karakuri-<version>.linux-amd64.tar.gz
@@ -117,13 +114,32 @@ sudo karakuri service start
 sudo -u karakuri karakuri user create admin admin@example.com <password> --admin
 ```
 
-Open http://localhost:8080 and sign in. `install.sh` puts the binary in
-`/usr/local/bin`, the plugins and themes in `/usr/share/karakuri`, a configuration
-with fresh secrets in `/etc/karakuri`, and the database in `/var/lib/karakuri`.
-Run it without `sudo` to install under your home directory instead, then run the
-`karakuri service` commands as yourself.
+Open `http://localhost:8080` and sign in. `install.sh` puts the binary in
+`/usr/local/bin`, plugins and themes in `/usr/share/karakuri`, a generated
+config with random secrets in `/etc/karakuri`, and the database in
+`/var/lib/karakuri`. A daily root timer updates system installs automatically;
+run `sudo karakuri update` to update immediately.
 
-On Windows, or to run without installing, start it from the unpacked directory:
+On **macOS** (or for a non-root user install on Linux), run `install.sh`
+without `sudo` because macOS keeps `/usr/share` on the read-only system volume:
+
+```sh
+tar xzf karakuri-<version>.darwin-arm64.tar.gz
+cd karakuri-<version>.darwin-arm64
+./install.sh
+karakuri service install
+karakuri service start
+karakuri user create admin admin@example.com <password> --admin
+```
+
+If you downloaded an unsigned macOS build from a browser and macOS blocks it,
+clear the quarantine attribute on the unpacked directory:
+
+```sh
+xattr -dr com.apple.quarantine karakuri-<version>.darwin-arm64
+```
+
+On **Windows**, or to run unpacked from any directory without installing:
 
 ```sh
 mkdir etc
@@ -132,47 +148,32 @@ mkdir etc
 ./karakuri serve
 ```
 
-The generated file carries placeholder secrets that every copy shares. Replace
-`jwt_secret` and `encryption_key` in it with the output of `openssl rand -hex 32`
-before anyone else can reach the server. `install.sh` and the Docker image do this
-for you.
-
-macOS builds are not signed. If macOS refuses to open a binary from a browser
-download, clear the quarantine flag on the unpacked directory:
-
-```sh
-xattr -dr com.apple.quarantine karakuri-<version>.darwin-arm64
-```
-
-A system install updates itself from a daily root timer that `karakuri service
-install` adds. `sudo karakuri update` installs a newer release now and restarts the
-service on it. To upgrade by hand instead, unpack the new archive, run
-`sudo ./install.sh` again, and restart with `sudo karakuri service restart`. Your
-configuration and database stay as they are.
+Before exposing a hand-generated config on a network, replace the placeholder
+`security.jwt_secret` and `security.encryption_key` values in `etc/config.yaml`
+with separate runs of `openssl rand -hex 32`. (`install.sh` and Docker generate
+fresh secrets automatically.)
 
 ### Run with Docker
 
-Docker Compose is the recommended way to run the image. Save
-[compose.yaml](compose.yaml) from this repository into an empty directory, then
-start it and create the first admin account:
+Save [compose.yaml](compose.yaml) into an empty directory, start it, and
+create an admin user:
 
 ```sh
 docker compose up -d
 docker compose exec karakuri karakuri user create admin admin@example.com <password> --admin
 ```
 
-The compose file restarts the container after a reboot and keeps the
-configuration and database in named volumes. To use PostgreSQL instead of
-SQLite, save [compose.postgres.yaml](compose.postgres.yaml) as `compose.yaml`
-and put a database password in a `.env` file beside it before starting:
+To use PostgreSQL instead of SQLite, save
+[compose.postgres.yaml](compose.postgres.yaml) as `compose.yaml` and create a
+`.env` file beside it first:
 
 ```sh
 echo "KARAKURI_DB_PASSWORD=$(openssl rand -hex 24)" > .env
 ```
- `docker compose pull`
-followed by `docker compose up -d` moves to a newer image.
 
-Without Compose, the same container starts with `docker run`:
+Update Docker installs with `docker compose pull && docker compose up -d`.
+
+Without Compose:
 
 ```sh
 docker run -d --name karakuri --restart unless-stopped -p 8080:8080 -p 9443:9443 \
@@ -181,16 +182,15 @@ docker run -d --name karakuri --restart unless-stopped -p 8080:8080 -p 9443:9443
 docker exec -it karakuri karakuri user create admin admin@example.com <password> --admin
 ```
 
-The image is published for amd64 and arm64 and writes a configuration with fresh
-secrets on first start.
+The `grmrgecko/karakuri` image supports `amd64` and `arm64`, generates fresh
+secrets on first start, and includes Chromium for dashboard renders.
 
 ### Add a remote agent
 
-An agent puts another machine's commands, files, services, and desktop into your
-flows. Download the agent archive from
-[Releases](https://github.com/grmrgecko/karakuri/releases) and install it for the
-user it should act as, then mint a join token in **Settings > Agents** and run the
-command it shows on that machine, without `sudo`:
+Download the `karakuri-agent` archive for your host from
+[Releases](https://github.com/grmrgecko/karakuri/releases), install it for the
+user account it should run as, mint a join token under **Settings > Agents**,
+and enroll without `sudo`:
 
 ```sh
 mkdir -p ~/.local/bin
@@ -199,11 +199,11 @@ install karakuri-agent-<version>.linux-amd64/karakuri-agent ~/.local/bin/
 karakuri-agent enroll --server karakuri.example:9443 --token <join token> --service
 ```
 
-The agent runs as a service for that user, so it reaches their desktop and can
-update itself. The [agent guide](docs/agent-nodes.md) covers installing as root, which
-runs every command as root and needs `sudo` for both enrolling and the service.
+Running as a user service gives the agent access to that user's desktop and
+lets it update itself. See [docs/agent-nodes.md](docs/agent-nodes.md) for
+root/system installs.
 
-The agent also runs in a container, acting on the container rather than the host:
+To run an agent in Docker (operating inside the container environment):
 
 ```sh
 docker run -d --name karakuri-agent \
@@ -215,10 +215,9 @@ docker run -d --name karakuri-agent \
 
 ## Documentation
 
-The guides in [docs/](docs/) explain how to set up and use Karakuri. They are
-also published at [karakuri.moe/docs.html](https://karakuri.moe/docs.html), and
-the same guides ship inside the server and open under **Help** in the web
-interface.
+The guides in [docs/](docs/) are also published at
+[karakuri.moe/docs.html](https://karakuri.moe/docs.html) and bundled inside
+the server under **Help**.
 
 ### Getting started
 
@@ -260,46 +259,46 @@ interface.
 - [MCP](docs/mcp.md): Connecting MCP clients, API keys and their limits, the tools, and editor chat.
 - [Plugins](docs/plugins.md): Writing plugins: the manifest, nodes, connections, widgets and their scope, and securing plugin routes.
 
-## Things to know
+## Operational notes
 
-- **Configuration.** The server reads `config.yaml` from the `etc/` directory beside
-  the binary, then `~/.config/karakuri/`, then `/etc/karakuri/`. Any key can be
-  overridden with a `KARAKURI_` environment variable, such as
-  `KARAKURI_SERVER_PORT=9090`. The [server configuration guide](docs/configuration.md)
-  lists every key.
-- **Ports.** 8080 serves the web interface and API. Agents dial 9443.
-- **Updates.** A server or agent running as a service installs newer releases on
-  its own once a day and rolls back if the new version will not start. A system
-  server install updates from a root timer, so its service account never gets write
-  access to root's files. `karakuri update` and `karakuri-agent update` install a
-  newer release now.
-- **Agents are not sandboxed.** An agent's nodes can do whatever the account it runs
-  as can. Run it as the account whose access you mean to hand over.
-- **Dashboard renders** need Chrome or Chromium on the server. The Docker image
-  includes it.
-- **The server's file nodes** reach only the directories in `storage.roots`, which
-  default to the `files` directory under the data directory.
-- **Monitoring.** `/metrics` serves Prometheus metrics, `/health` answers liveness
-  probes, and `/api/docs` is the interactive API reference.
-- **Home Assistant Assist.** A custom integration makes a flow an Assist
-  conversation agent. Install it from the [Karakuri Assist Marketplace repository](https://github.com/grmrgecko/karakuri-assist)
-  or use the `karakuri-assist-<version>.zip` included with each Karakuri release.
-- **Desktop automation.** `karakuri-auto` is a standalone command-line tool for the
-  local keyboard, mouse, screen, windows, and clipboard, released as its own archive.
-  `karakuri-auto describe` shows what it can do on the current machine.
+- **Configuration.** Karakuri searches `etc/config.yaml` beside the binary,
+  then `~/.config/karakuri/config.yaml` (`%AppData%\karakuri\config.yaml` on
+  Windows), then `/etc/karakuri/config.yaml`. Any key can be overridden via
+  `KARAKURI_<SECTION>_<KEY>` environment variables (such as
+  `KARAKURI_SERVER_PORT=9090`). See [docs/configuration.md](docs/configuration.md).
+- **Ports.** `8080` serves the web UI and API; `9443` accepts remote agents.
+- **Automatic updates.** Servers and agents running as services check for new
+  releases daily and roll back if the new binary fails to start. System server
+  installs update via a root systemd timer so the `karakuri` service account
+  never needs write access to root-owned binaries. Run `karakuri update` or
+  `karakuri-agent update` to update manually.
+- **Unsandboxed agents.** Agent nodes run with all privileges of the OS account
+  running `karakuri-agent`.
+- **Dashboard renders.** Require Chrome or Chromium on the server (bundled in
+  the Docker image).
+- **Server file nodes.** Restricted to `storage.roots`, defaulting to
+  `<data directory>/files`.
+- **Observability.** `/metrics` exposes Prometheus metrics, `/health` serves
+  liveness checks, and `/api/docs` serves interactive OpenAPI documentation.
+- **Home Assistant Assist.** Install the custom integration from
+  [karakuri-assist](https://github.com/grmrgecko/karakuri-assist) (or from the
+  `karakuri-assist-<version>.zip` attached to each release) to expose flows as
+  Home Assistant Assist conversation agents.
+- **Desktop CLI.** `karakuri-auto` is a standalone CLI for local keyboard,
+  mouse, screen, window, and clipboard automation, released in its own archive.
+  Run `karakuri-auto describe` to inspect detected desktop backends.
 
 ## Building from source
 
-Requires Go (see `go.mod` for the minimum version) and Node.js with npm. Every build
-and test goes through the Makefile.
+Requires Go (see `go.mod` for minimum version) and Node.js with npm. All builds
+and tests run through the Makefile.
 
 ### Development
 
-`make dev` builds a development version for working on Karakuri itself. The
-frontend and widgets keep Svelte's runtime checks and source maps, and
-`build/etc/config.yaml` links to a development config that logs at debug level to
-the console, accepts requests from any origin, and keeps editor chat traces in
-`build/var/assistant-traces`.
+`make dev` produces an unoptimized development build with Svelte runtime checks
+and source maps, linking `build/etc/config.yaml` to `build/etc/config.dev.yaml`
+(debug console logging and permissive CORS; editor traces remain disabled
+unless you set `mcp.assistant_trace_dir`).
 
 ```sh
 make dev                          # everything
@@ -311,29 +310,27 @@ make dev TARGET=auto              # karakuri-auto only
 ```
 
 On Linux, a full or server build installs the user unit `karakuri-dev.service`.
-Start or restart the development server with
-`systemctl --user restart karakuri-dev.service`. Elsewhere, run
-`./build/karakuri serve`. The web interface is compiled into the server binary, so a
-frontend change needs a restart to show.
+Restart it with `systemctl --user restart karakuri-dev.service`. Elsewhere, run
+`./build/karakuri serve`. Because the frontend is embedded into the server
+binary, frontend changes require a rebuild and restart.
 
 ### Production
 
 ```sh
 make                                # optimized build of everything into build/
-sudo make install                   # runs install.sh on build/, as for a release
+sudo make install                   # runs install.sh on build/, same as a release
 sudo karakuri service install
 sudo karakuri service start
 ```
 
-`karakuri service` also takes `stop`, `restart`, `status`, and `uninstall`, and
-works with systemd, OpenRC, SysV, launchd, and the Windows service manager. Root
-installs a system service that runs as the `karakuri` account, and anyone else a
-service of their own. `--scope` and `--user` override both.
+`karakuri service` supports `install`, `start`, `stop`, `restart`, `status`,
+and `uninstall` across systemd, OpenRC, SysV, launchd, and Windows Service
+Control Manager (`--scope` and `--user` override defaults).
 
 ### Tests
 
 ```sh
-make test                        # every unit-test group
+make test                        # all unit-test groups
 make test TARGET=server          # server, shared packages, plugins, and Home Assistant
 make test TARGET=frontend        # Svelte type and consistency checks
 make test TARGET=agent           # agent command and node packages
@@ -341,67 +338,63 @@ make test TARGET=automation      # automation command and standalone module
 make test-integration            # boots the server and runs a flow over HTTP
 ```
 
-`make test` needs no services or installed files.
+`make test` requires no running services or installed files.
 
 ### Docker images
 
 ```sh
-make docker                # server image from the checkout, for this machine
-make docker-agent          # agent image from the checkout, for this machine
-make docker-release        # grmrgecko/karakuri from the archives in dist/
-make docker-agent-release  # grmrgecko/karakuri-agent from the archives in dist/
+make docker                # server image from local checkout (host arch)
+make docker-agent          # agent image from local checkout (host arch)
+make docker-release        # multi-arch grmrgecko/karakuri from dist/ archives
+make docker-agent-release  # multi-arch grmrgecko/karakuri-agent from dist/ archives
 make docker-push           # push the server image
 make docker-agent-push     # push the agent image
 ```
 
-The release images cover `linux/amd64` and `linux/arm64` in one tag. Building them
-needs `docker buildx`, the containerd image store, and binfmt emulation for the
-architecture that is not the host's (on Arch, the `docker-buildx` and
-`qemu-user-static-binfmt` packages). `DOCKER_PLATFORMS=linux/amd64` builds one.
-`DASHBOARD_RENDERS=0` leaves Chromium out of the server image, which shrinks it
-from 1.5 GB to 450 MB.
-
-Builds, release archives, and images include the 26 MB CPython module Python
-scripts run on. Set `PYTHON_SCRIPTS=0` on any of these `make` targets to leave it
-out; JavaScript and Bash scripts work without it.
+Release images bundle `linux/amd64` and `linux/arm64` under one tag (requires
+`docker buildx`, the containerd image store, and binfmt emulation for the
+non-host arch; pass `DOCKER_PLATFORMS=linux/amd64` to build a single platform).
+Set `DASHBOARD_RENDERS=0` to omit Chromium from the server image (shrinking it
+from about 1.5 GB to 450 MB). Set `PYTHON_SCRIPTS=0` on any `make` target to
+omit the 26 MB CPython WASI module (JavaScript and Bash scripts still work).
 
 ### Website
 
-`website/` is the karakuri.moe site, plain HTML, CSS, and JavaScript.
-`make website` renders the guides in `docs/` into `website/docs.html` with the
-template in `tools/website-docs/`; run it before publishing the directory. The
-default `make` does not build it. `make website-og` renders the link preview image,
-`website/assets/og-image.png`, from `tools/website-og/card.html` with Chromium.
+`website/` contains the plain HTML/CSS/JS site for `karakuri.moe`. Run
+`make website` before publishing to render `docs/` into `website/docs.html`
+using `tools/website-docs/`. Run `make website-og` to regenerate
+`website/assets/og-image.png` from `tools/website-og/card.html` via Chromium.
 
 ### Releases
 
-Karakuri pins [Karakuri Assist](https://github.com/grmrgecko/karakuri-assist) at
-`homeassistant/`. Run `git submodule update --init -- homeassistant` after
-cloning or updating the checkout before running the full server tests or
-packaging a release. For a new release, update the integration's manifest
-version in its own repository and commit the matching submodule revision here.
+[Karakuri Assist](https://github.com/grmrgecko/karakuri-assist) is pinned as a
+git submodule at `homeassistant/`. Run
+`git submodule update --init -- homeassistant` after cloning before running
+full server tests or building a release. For a new release, update the
+integration's manifest version in its own repository and commit the matching
+submodule revision here.
 
 ```sh
-make snapshot   # every archive into dist/, publishing nothing
-make release    # publish the tagged release; needs .release-env with GITHUB_TOKEN
+make snapshot   # build all release archives into dist/ without publishing
+make release    # publish tagged release (requires .release-env with GITHUB_TOKEN)
 ```
 
-Both cross-compile in a container, so Docker is the only toolchain they need beyond
-Go and Node.js. `make release` refuses unless HEAD carries a tag matching the
-`VERSION` file and the working tree is clean.
+Both targets cross-compile in a container, so Go, Node.js, and Docker are the
+only required tools. `make release` requires a clean working tree and a tag on
+`HEAD` matching `VERSION`.
 
-The macOS binaries are signed with a Developer ID and notarized during the build,
-from Linux, when `.signing/` holds the credentials. Git and Docker ignore it:
+macOS release binaries are signed with a Developer ID and notarized during the
+Linux build when `.signing/` (git- and Docker-ignored) contains:
 
-| File | What it is |
+| File | Contents |
 | --- | --- |
-| `developer-id.p12` | the Developer ID Application certificate and its private key |
-| `developer-id.p12.password` | the password the `.p12` was exported with |
-| `notary-api-key.json` | an App Store Connect API key, for notarization |
+| `developer-id.p12` | Developer ID Application certificate and private key |
+| `developer-id.p12.password` | Password used to export the `.p12` |
+| `notary-api-key.json` | App Store Connect API key for notarization |
 
-Export the certificate with its key from Keychain Access; a `.p12` made with
-OpenSSL 3 needs `-legacy`. Create the API key in App Store Connect under **Users
-and Access > Integrations** with the Developer role, then encode it:
+Export the certificate and key from Keychain Access (if creating the `.p12`
+with OpenSSL 3, pass `-legacy`). Create an App Store Connect API key with the
+Developer role under **Users and Access > Integrations** and encode it:
 
 ```sh
 docker run --rm -v "$PWD:/src" -w /src --entrypoint rcodesign karakuri-cross:v1.26.5 \
@@ -409,14 +402,13 @@ docker run --rm -v "$PWD:/src" -w /src --entrypoint rcodesign karakuri-cross:v1.
     <issuer ID> <key ID> AuthKey_<key ID>.p8
 ```
 
-Without the certificate the binaries are left as Go builds them. With it but no
-API key they are signed only. Notarization waits on Apple for every macOS binary;
-`MACOS_NOTARIZE=0` skips it for a snapshot.
+Without the certificate, macOS binaries are left unsigned; without the API key,
+they are signed without notarization. Pass `MACOS_NOTARIZE=0` to skip Apple
+notarization during snapshots.
 
 ## Specifications
 
-[specs/README.md](specs/README.md) indexes the requirements and design plans. The
-standalone automation library keeps its own in
-[automation/specs/](automation/specs/README.md).
-[specs/spec-kit.md](specs/spec-kit.md) describes the workflow and the Codex and
-Claude Code skills.
+Product specifications and design plans are indexed in
+[specs/README.md](specs/README.md). The standalone automation library keeps its
+own in [automation/specs/README.md](automation/specs/README.md). See
+[specs/spec-kit.md](specs/spec-kit.md) for the Spec Kit workflow.

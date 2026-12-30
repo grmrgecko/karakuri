@@ -1,137 +1,147 @@
 # Network socket nodes
 
-Add TCP, UDP, or WebSocket connections in **Settings, Connections**, then select one
-in a Network node. Several flows can share a connection. Disabling a flow removes
-its subscription. Disabling or editing the connection closes its sockets, and
-input triggers subscribe again when the replacement starts.
+Create TCP, UDP, or WebSocket connections under **Settings > Connections**,
+then select them in Network flow nodes. Multiple flows can share one
+connection. Disabling a flow removes its subscription; disabling or editing a
+connection closes its active sockets, and input triggers resubscribe once the
+updated connection starts.
 
-| Node | Behavior |
+| Node | Role |
 | --- | --- |
-| TCP In | Starts a run for each configured stream frame. |
-| TCP Out | Writes to a client peer, one incoming session, or all listener sessions. |
-| TCP Request | Opens a private socket, sends once, and reads one bounded response. |
-| UDP In | Starts a run for each datagram, including empty datagrams. |
+| TCP In | Starts a run for each framed message received on the stream. |
+| TCP Out | Writes to a client peer, one incoming listener session, or all listener sessions. |
+| TCP Request | Opens a dedicated socket, sends one request, and reads one bounded response. |
+| UDP In | Starts a run for each incoming datagram (including empty datagrams). |
 | UDP Out | Sends one datagram from the connection's bound socket. |
-| WebSocket In | Starts a run for each native text or binary message. |
-| WebSocket Out | Writes one native message to a client peer, an incoming session, or all listener sessions. |
+| WebSocket In | Starts a run for each incoming text or binary WebSocket message. |
+| WebSocket Out | Writes one text or binary frame to a client peer, one listener session, or all listener sessions. |
 
-These nodes run on the server and can reach LAN endpoints. A successful write means
-the transport accepted the bytes, not that a device acted on them. Actions have
-`out` and `error` branches and never retry automatically, even with an authored
-retry policy. A write or broadcast that fails may already have reached some peers.
+Socket nodes execute on the Karakuri server and can reach LAN hosts. A
+successful write confirms the OS transport accepted the bytes, not that the
+remote device acted on them. Output and request nodes provide `out` and `error`
+branches and never retry automatically, even if a retry policy is set on the
+node. A failed write or broadcast may already have delivered data to some
+peers.
 
 ## TCP settings and framing
 
-Client mode connects to a remote `host:port` and reconnects after a disconnect.
-Listener mode binds the configured address. **Request only** mode stores the endpoint
-without opening an idle connection, for use with TCP Request. TCP In cannot use a
-request-only connection, and TCP Request cannot use a listener.
+- **Client** mode connects to `host:port` and reconnects after disconnects.
+- **Listener** mode binds a local address and accepts incoming sessions.
+- **Request only** mode stores endpoint and TLS settings without holding an
+  idle connection open, for use with **TCP Request**. Neither **TCP In** nor
+  **TCP Out** can use a request-only connection, and **TCP Request** cannot use
+  a listener connection.
 
-The connection sets the framing for its shared input stream:
+Input framing on a shared TCP connection supports four modes:
 
-- `chunks`: each transport read is a message. Chunk boundaries are arbitrary.
-- `delimiter`: escaped bytes such as `\n`, `\r\n`, or `\x00` end a frame.
-  Include delimiter keeps those bytes in the payload. The byte limit counts the
-  delimiter even when the payload omits it.
-- `fixed`: frame length counts bytes, not characters.
-- `close`: the peer's orderly end of stream ends one message.
+- `chunks`: each transport read emits a message with arbitrary chunk boundaries.
+- `delimiter`: escaped byte sequences such as `\n`, `\r\n`, or `\x00` delimit
+  frames. Enable **Include delimiter** to keep delimiter bytes in the payload;
+  the frame byte cap always counts delimiter bytes.
+- `fixed`: fixed frame length measured in bytes.
+- `close`: an orderly EOF from the peer terminates one message.
 
-Delimiter and fixed framing reject a partial frame at EOF. A frame over the byte
-limit closes the peer. TCP Out can append escaped delimiter bytes and close the
-session after sending. It does not queue sends while offline or replay them after a
-reconnect.
+Delimiter and fixed modes reject partial trailing frames at EOF, and frames
+exceeding the byte limit close the peer connection. **TCP Out** can append
+escaped delimiter bytes and close the session after sending; it does not queue
+or replay writes while disconnected.
 
-TCP Request opens a fresh socket for every execution, so concurrent requests cannot
-receive each other's responses. The response ends at a delimiter, a fixed length,
-peer close, or an idle gap after the first response bytes. One overall timeout
-covers connect, TLS handshake, send, and read, and an idle gap does not extend it.
-Close write side tells the peer the request is complete while the response side
-stays open. On success the node replaces the payload and socket metadata and keeps
-the input topic, other metadata, and group stack.
+**TCP Request** opens a fresh socket per execution so concurrent calls never
+mix responses. Responses end on a delimiter, fixed byte count, peer close, or
+idle gap after the first response byte. A single overall timeout bounds
+connect, TLS handshake, write, and read (an idle gap does not extend it).
+Enable **Close write side** to half-close the send stream after writing while
+reading the response. On success, the node replaces the payload and socket
+metadata while keeping the incoming topic, other metadata, and message group.
 
 ## UDP settings
 
-Select `udp4` or `udp6` and a bind address. The default is a loopback address with
-an assigned port. Input and output share that socket. Set a default destination on
-the connection or a `host:port` destination on UDP Out, where `{{ }}` expressions
-can pick a peer from the message.
+Choose `udp4` or `udp6` and a bind address (defaults to a loopback address with
+an OS-assigned port). **UDP In** and **UDP Out** share that bound socket. Set a
+default destination on the connection or a `host:port` destination on **UDP
+Out** (which supports `{{ }}` expressions).
 
-Reply sends to the incoming remote address, after checking that the message's
-connection ID matches the selected connection, and keeps the bound source port. UDP
-has no session identity or delivery acknowledgement. Every payload is one datagram.
-An oversized datagram is dropped, never split, and adjacent datagrams are never
-joined.
+Setting **UDP Out** to reply sends back to the incoming message's
+`remote_address` from the bound source port after verifying the message's
+`socket_connection_id` matches. UDP is connectionless and unacknowledged: each
+payload is a single datagram, oversized datagrams are dropped without
+splitting, and separate datagrams are never merged.
 
-For multicast, set a group IP, an optional interface name, TTL / hop limit, and
-loopback. The group must match the chosen address family. IPv4 broadcast requires
-Allow IPv4 broadcast. IPv6 has multicast and no broadcast. To receive multicast on
-an interface other than loopback, bind a wildcard address such as `0.0.0.0:9000`.
+For multicast, configure a group IP matching the address family, an optional
+interface name, TTL/hop limit, and loopback setting. To receive multicast on a
+non-loopback interface, bind a wildcard address such as `0.0.0.0:9000`. IPv4
+broadcast requires enabling **Allow IPv4 broadcast**; IPv6 supports multicast
+only.
 
 ## WebSocket settings
 
-Client mode uses a `ws://` or `wss://` URL, optional encrypted headers JSON, and
-subprotocols. The client refuses redirects. Put credentials in the headers JSON,
-not in the URL's user information. Listener mode binds a dedicated HTTP(S) port and
-an exact path, `/ws` by default. It does not use Karakuri's application event
-socket.
+- **Client** mode connects to a `ws://` or `wss://` URL with optional encrypted
+  headers JSON and subprotocols. Redirects are rejected. Put authentication
+  headers in the headers JSON field instead of embedding credentials in the
+  URL.
+- **Listener** mode binds its own HTTP/HTTPS port and exact path (default
+  `/ws`), separate from Karakuri's main WebSocket endpoint.
 
 An optional listener bearer token requires `Authorization: Bearer <token>`. An
-empty origin list applies same-origin checks. Add permitted browser origin host
-patterns when another site needs access. Origin checks do not stop a client that
-sends no Origin header, so set a bearer token when the listener needs
-authentication. The listener negotiates subprotocols from the configured list. Its
-session limit counts clients still in the HTTP or TLS handshake along with
-connected sockets.
+empty allowed-origins list enforces same-origin checks; add origin host
+patterns to permit cross-origin browsers. Because non-browser clients often
+omit the `Origin` header, configure a bearer token when authentication is
+needed. Listeners negotiate configured subprotocols, and the session cap counts
+in-progress HTTP/TLS handshakes alongside active sockets.
 
-TLS takes inline PEM CA, certificate, and private key fields. Listener TLS needs
-both a certificate and a key. Client TLS verifies the server against system roots
-or the configured CA, and server name can override the name checked on the
-certificate. The minimum is TLS 1.2. Karakuri stores private keys, client headers,
-and listener tokens encrypted and shows them masked. Saving a masked value keeps
+TLS accepts inline PEM CA certificates, client/server certificates, and private
+keys (listener TLS requires both a certificate and key; minimum TLS 1.2).
+Client TLS verifies against system roots or the custom CA, with an optional
+server-name override. Private keys, client headers, and listener tokens are
+encrypted at rest and returned masked; saving a masked placeholder preserves
 the stored secret.
 
 ## Payloads and replies
 
-Input formats are Text, Binary, Base64, and JSON. Text returns a string, Binary
-returns bytes, Base64 returns a string, and JSON can return an object, array, or
-scalar. Invalid JSON logs an error and drops the frame. Remote JSON only becomes the
-payload. It cannot set the message's ID, its split and join grouping, or where the
-run continues.
+Input and output formats support `Text` (string), `Binary` (raw bytes),
+`Base64` (base64 string), and `JSON` (object, array, or scalar). Malformed
+incoming JSON logs an error and drops the frame. Decoded remote JSON populates
+the message payload only and cannot alter message IDs, split/join groups, or
+routing. On WebSockets, `Binary` and `Base64` send binary frames while `Text`
+and `JSON` send text frames. Input nodes accept a **Test payload** for draft
+tests without network traffic (use base64 text for binary test payloads).
 
-Output formats use the same choices. Text requires a string, Binary requires bytes,
-Base64 decodes a string, and JSON serializes the payload. On WebSocket, Binary and
-Base64 send binary frames and Text and JSON send text frames. An input node's Test
-payload seeds a test run without network traffic. Binary test payloads are base64
-strings.
-
-Incoming messages carry these metadata keys:
+Incoming messages set these metadata fields:
 
 | Key | Value |
 | --- | --- |
-| `socket_connection_id` | Settings connection UUID. |
-| `socket_session_id` | Transient TCP or WebSocket session UUID. Empty for UDP and private requests. |
-| `socket_protocol` | `tcp`, `udp`, or `websocket`. |
-| `remote_address` | Peer address, including port. |
-| `local_address` | Bound address, including port. |
-| `socket_frame_type` | `text` or `binary`. TCP and UDP deliver bytes. |
+| `socket_connection_id` | Connection UUID |
+| `socket_session_id` | Transient TCP or WebSocket session UUID (empty for UDP and TCP Request) |
+| `socket_protocol` | `tcp`, `udp`, or `websocket` |
+| `remote_address` | Peer `host:port` |
+| `local_address` | Local bound `host:port` |
+| `socket_frame_type` | `text` or `binary` (TCP and UDP deliver raw bytes) |
 
-Keep these keys on the message to reply to the incoming session. Configured peer
-sends to a client connection's peer. Incoming peer / session checks this connection
-and the exact live session. All listener sessions broadcasts, and only when
-selected. A stale or foreign session fails. It never selects another peer or falls
-back to a broadcast.
+Preserve these metadata keys when replying to an incoming session. Output
+target modes:
 
-## Bounds and lifecycle
+- **Configured peer**: sends to a client connection's remote peer.
+- **Incoming peer / session**: verifies both the connection ID and active
+  session ID; stale or mismatched sessions fail cleanly without falling back to
+  another peer or broadcasting.
+- **All listener sessions**: broadcasts to every connected listener session
+  (only when explicitly selected).
 
-Frames and responses default to 64 KiB, with a 1 MiB ceiling. A TCP Request
-response limit above its connection's limit uses the connection's limit. The UDP
-ceiling is 65507 bytes. Connections default to 16 sessions and allow up to 64.
-Connect, write, and reconnect durations are positive and at most 120 seconds. TCP
-Request defaults to a 30-second overall timeout and a 200 ms idle gap.
+## Limits and lifecycle
 
-Each connection admits at most 64 subscriptions. Each subscription queues at most
-32 frames and 4 MiB. A full queue drops incoming frames and logs an error, so a slow
-flow never stops the connection from reading. The usual limits on concurrent runs
-still apply. Replacing a connection discards its pending frames and retires every
-session ID. Canceling a run interrupts its writes and closes its TCP Request socket.
-Sockets, subscriptions, and queues do not survive a server restart.
+- **Frame and response size**: TCP and WebSocket default to 64 KiB (up to 1 MiB
+  max); TCP Request caps at its connection's limit if lower. UDP defaults to
+  and caps at 65,507 bytes.
+- **Sessions**: default 16, maximum 64 per connection.
+- **Timeouts**: connect, write, and reconnect intervals must be positive and at
+  most 120 seconds. TCP Request defaults to a 30-second overall timeout and
+  200 ms idle gap.
+- **Subscriptions and queues**: up to 64 subscriptions per connection, each
+  buffering up to 32 frames and 4 MiB. When a flow falls behind, full queues
+  drop new frames and log an error so slow flows never stall socket reads.
+  Standard per-flow concurrent-run limits also apply.
+
+Editing or replacing a connection discards queued frames and retires all
+session IDs. Canceling a run interrupts in-flight writes and closes its TCP
+Request socket. Active sockets, subscriptions, and queues do not survive a
+server restart.

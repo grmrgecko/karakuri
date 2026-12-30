@@ -1,104 +1,107 @@
 # Energy
 
-Karakuri turns energy and power readings from plugs, meters, and Home
-Assistant sensors into usage per hour, prices each hour under the house's
-tariff, and shows the totals on charts and in flows. It keeps its own hourly
-figures, so it needs no time-series database. When a source's history is
-forwarded to one, or the source is a Home Assistant entity, karakuri fills the
-hours the server missed from that history.
+Karakuri aggregates energy and power readings from smart plugs, meters, and
+Home Assistant sensors into hourly usage, calculates costs from your tariffs,
+and exposes the results to dashboard charts and flow nodes. Hourly rollups are
+stored in Karakuri's own database, so no external time-series database is
+required. If a source is a Home Assistant entity or forwards its history to
+Prometheus or InfluxDB, Karakuri can also backfill hours missed while the
+server was offline.
 
-Manage energy under **Settings, Energy**, or through the REST routes and MCP
-tools listed at the end.
+Manage energy tracking under **Settings > Energy**, or use the REST endpoints
+and MCP tools listed at the end of this guide.
 
 ## Sources
 
-A source reads one value:
+Each energy source tracks a single reading:
 
-| Field | Meaning |
+| Field | Description |
 | --- | --- |
-| Reads | A device (an attribute of its state, `value` by default), a control, or a Home Assistant entity (its state, or an attribute). |
-| Measures | **Energy** is a meter that counts up, in Wh, kWh, or MWh. **Power** is W, kW, or MW. Units match without regard to case, except that milliwatt units (`mW`, `mWh`) are refused instead of read as megawatts. |
-| Role | **Consumer** (a plug, circuit, or appliance), **Whole house**, **Grid import**, **Grid export**, or **Solar production**. Only one source can be the whole house. |
-| Gap limit | The longest silence bridged, 60 seconds to 7 days. 15 minutes for power and 6 hours for energy unless set. |
-| Plausible maximum | The most the source could draw, 25 kW unless set. |
+| Reads | A Karakuri device (one state attribute, default `value`), a control, or a Home Assistant entity (state or attribute). |
+| Measures | **Energy** for cumulative meters (`Wh`, `kWh`, or `MWh`) or **Power** for instantaneous draw (`W`, `kW`, or `MW`). Matching is case-insensitive, except `mW` and `mWh` (milliwatts) are rejected so they are never misread as megawatts. |
+| Role | **Consumer** (plug, circuit, or appliance), **Whole house**, **Grid import**, **Grid export**, or **Solar production**. At most one source can be **Whole house**. |
+| Gap limit | Longest silence Karakuri bridges before treating it as a gap, from 60 seconds to 7 days (defaults: 15 minutes for power, 6 hours for energy). |
+| Plausible maximum | Upper bound on draw used to filter meter glitches (default `25 kW`). |
 
-**Suggest sources** lists devices, number controls, and Home Assistant sensors
-whose unit is an energy or power unit, and Zigbee2MQTT-style devices with
-`energy` or `power` in their state.
+Click **Suggest sources** to discover devices, number controls, and Home
+Assistant sensors with energy or power units, plus Zigbee2MQTT-style devices
+whose state contains `energy` or `power`.
 
 ### How readings become usage
 
-A meter's usage is the difference between readings, spread by time over the
-hours between them:
+For a cumulative energy meter, Karakuri takes the delta between consecutive
+readings and apportions it by elapsed time across the spanned hours:
 
-- A drop of less than 1% of the reading, or less than 0.01 kWh, is noise and
-  adds nothing.
-- A larger drop is a reset, such as a plug losing power. Karakuri counts the
-  new reading from zero, and the source's state shows `reset`.
-- A rise faster than the plausible maximum is rejected as a glitch, and the
-  source shows `rejected`. After three rejected readings in a row, the meter
-  starts again from the new value, for a meter that was replaced.
-- A silence longer than the gap limit is filled from the source's history when
-  that history can be read back. Karakuri fills the silent hours once they
-  close, including the hours the silence starts and ends in. Otherwise the
-  usage across the silence lands in the hour of the next reading, marked
-  carried, since the meter kept counting.
+- A drop smaller than 1% of the reading or smaller than 0.01 kWh is ignored as
+  noise.
+- A larger drop is treated as a meter reset (for example, a plug losing power).
+  Karakuri counts the new reading from zero and marks the source state `reset`.
+- An implied power draw above the plausible maximum is rejected as a glitch
+  (state `rejected`). After three consecutive rejected readings, Karakuri
+  accepts the new baseline in case the meter was physically replaced.
+- When a silence exceeds the gap limit, Karakuri tries to backfill the silent
+  hours from history once those hours close (including the boundary hours). If
+  no history is available, the total delta lands in the hour of the next
+  reading and is marked carried.
 
-A power sensor's usage is the average of each pair of readings times the time
-between them. A silence longer than the gap limit adds nothing. A reading of
-`unavailable`, or anything that is not a number, adds nothing and shows
-`unavailable`.
+For an instantaneous power sensor, usage is computed from the average of each
+consecutive pair of readings multiplied by the elapsed time. Silences longer
+than the gap limit contribute nothing. Readings that are `unavailable` or
+non-numeric contribute nothing and mark the source `unavailable`.
 
-Karakuri writes hours and each meter's last reading every 30 seconds, so a
-restart in the middle of an hour loses no usage from a meter. It ignores
-readings stamped in the future or more than a day old.
+Karakuri flushes hourly rollups and each meter's last reading every 30 seconds,
+preserving cumulative usage across restarts. Readings with future timestamps or
+timestamps older than 24 hours are ignored.
 
-### The house
+### Whole-house calculations
 
-The house total is the whole-house source when there is one. Otherwise it is
-grid import plus production minus export, when those exist, and otherwise the
-sum of consumers. **Untracked** is the house total minus consumers, never below
-zero. **Solar used at home** is production minus export, and the solar share
-is that divided by the house total.
+The house total comes from the **Whole house** source if one is configured;
+otherwise from `grid import + solar production - grid export` if those exist;
+otherwise from the sum of all **Consumer** sources. **Untracked** usage is
+`house total - sum of consumers` (clamped at zero). **Solar used at home**
+(self-consumption) is `production - export`, and **solar share** is
+self-consumption divided by the house total.
 
 ## Groups
 
-A group, such as a room or circuit, sums its sources. A change of members
-applies from that moment, and past hours keep the grouping they had.
+Groups sum a set of sources (such as a room or breaker circuit). Changing a
+group's members takes effect going forward; previously recorded hours retain
+the grouping they had when recorded.
 
 ## Tariffs
 
-A tariff has a currency, a start date, and a rate per kWh. The rate is one flat
-rate, time-of-use periods, or a number control a flow keeps current. Periods
-name ISO weekdays (Monday is 1) and local start and end times, and together
-they must cover every hour of the week once. An end of 00:00 means midnight,
-and a period crossing midnight is split in two. A tariff can add a fixed charge
-per day and a credit per exported kWh. Negative rates are allowed.
+A tariff defines a currency, an effective start date, and an electricity rate
+per kWh. The rate can be a flat rate, time-of-use periods, or a number control
+updated by a flow. Time-of-use periods specify ISO weekdays (Monday = 1) and
+local start/end times that cover every hour of the week exactly once (`00:00`
+as an end time means midnight; periods crossing midnight are split into two). A
+tariff can also define a daily fixed charge and an export credit per exported
+kWh. Negative rates are supported.
 
-Karakuri prices each recorded hour at the rate in force then and stores the
-rate with the hour. Usage a meter counted while the server was down is spread
-over those hours, and each is priced the same way, except under a rate
-control, whose average was not recorded then. Saving, changing, or deleting a
-tariff reprices the recorded hours it covers and leaves usage alone.
+Each recorded hour stores the rate active during that hour. Meter usage
+spanning server downtime is distributed across the missed hours and priced at
+each hour's rate (except under a rate control, where historical control
+averages are unavailable). Creating, editing, or deleting a tariff reprices all
+recorded hours it covers without altering recorded kWh usage.
 
-Under a rate control, each hour is priced at the control's average over the
-hour. Future prices are unknown, so the cheapest window cannot be found.
+With a rate-control tariff, each hour is priced at the control's average value
+during that hour. Because future control values are unknown, cheapest-window
+queries are unavailable under a rate-control tariff.
 
-A source's or group's cost is its usage times the rate. The house's cost is
-grid import times the rate when there is an import source, and otherwise house
-usage times the rate. The house's total cost subtracts the export credit and
-adds the daily charge.
+Source and group cost equals usage multiplied by the active rate. House energy
+cost uses grid import when an import source exists, and house usage otherwise.
+House total cost subtracts export credit and adds the daily fixed charge.
 
-## Time
+## Time zone and week start
 
-Hours, days, and tariff periods follow the energy time zone, which is the
-server's unless set. Weeks start on the configured day. A day with a daylight
-saving change has 23 or 25 hours.
+Hours, days, and tariff periods use the configured energy time zone (defaulting
+to the server's time zone). Weeks begin on the configured first day of the
+week. Daylight saving transitions produce 23-hour or 25-hour days.
 
 ## Charts
 
-The chart widget reads energy from the built-in **Energy** connection with the
-`energy` language:
+Dashboard Chart widgets read energy data from the built-in **Energy**
+connection (`connectionId: "energy"`) with language `energy`:
 
 ```json
 {"refId":"A","connectionId":"energy","language":"energy",
@@ -106,72 +109,76 @@ The chart widget reads energy from the built-in **Energy** connection with the
            "measure":"usage","period":"day"},"format":"time_series"}
 ```
 
-`measure` is `usage`, `cost`, `total_cost`, `export_credit`, `daily_charge`,
-`import`, `export`, `production`, `self_consumption`, or `solar_share`.
-`period` is `hour`, `day`, `week`, `month`, or `auto`, which follows the
-chart's range.
+- `measure`: `usage`, `cost`, `total_cost`, `export_credit`, `daily_charge`,
+  `import`, `export`, `production`, `self_consumption`, or `solar_share`.
+- `period`: `hour`, `day`, `week`, `month`, or `auto` (derived from the chart's
+  range).
 
-A range rounded to a calendar unit, such as `now/d`, is rounded in the energy
-time zone, and `now/w` starts on the configured first day of the week. A chart
-that reads only energy draws its axis over that range. Each target is one
-series. The `table` format gives one row per target with its total, for pie and
-bar charts. Units are `kwatth`, the currency, or `percent`. A placed chart
-grants its viewers its own queries, so a shared energy dashboard needs no
-permission on the sources.
+Calendar-aligned ranges such as `now/d` round in the energy time zone, and
+`now/w` aligns to the configured week start. Each target becomes one series;
+format `table` returns one row per target with its total for pie and bar
+charts. Returned field units are `kwatth`, `currency<CODE>` (such as
+`currencyUSD`), or `percent`. Placed charts grant dashboard viewers access to
+their queries automatically, without requiring direct permissions on the
+underlying sources.
 
-**Create energy dashboard** makes an ordinary dashboard of charts:
+Click **Create energy dashboard** (or call `create_energy_dashboard` over MCP)
+to generate a standard dashboard containing:
 
-- today, this week, and this month, with usage and total cost;
-- 30 days of daily use;
-- a breakdown by group, or by source when there are no groups, with untracked
-  use;
-- a table of sources;
-- production, import, export, and self-consumption by hour, when there is
-  solar.
+- Today, this week, and this month usage and total cost.
+- 30 days of daily usage.
+- A breakdown by group (or by source when no groups exist) including untracked
+  usage.
+- A table of all sources.
+- Hourly production, import, export, and self-consumption charts when a solar
+  source is configured.
 
 ## Flows
 
-Nodes are in the **Energy** folder.
+Energy flow nodes are in the **Energy** folder:
 
-**Energy Usage** reads a target's kWh and cost over today, yesterday, this
-week, this month, the last hours, or a range. For the house, the cost includes
-charges and credit. A power source's current draw is `power_w`. With **Compare
-with usual**, the node adds `usual_kwh`, the average of the same span on the
-previous four matching weekdays, and `ratio`, the number an unusual-use alert
-compares.
-
-**Energy Price** reads the price and period now or at a given time, with
-`ends_at` when the price next changes. It can instead find the cheapest window
-of a given length within a range, returning `{start, end, average_rate,
-currency}`. For a load that must finish by 07:00, ask for a window between now
-and 07:00.
-
-**Energy Price Period** starts a run at each price boundary with `{period,
-rate, currency, starts_at, ends_at, previous_period}`. Boundaries passed while
-the server was down are caught up to a week back, following the node's
-missed-deadline setting, and none fire twice.
+- **Energy Usage** (`energy-usage`) returns kWh and cost for a target over
+  today, yesterday, this week, this month, the past N hours, or a custom range.
+  House cost includes fixed charges and export credits. Power sources also
+  report current draw as `power_w`. Enable **Compare with usual** to include
+  `usual_kwh` (the average over the same span on the four previous matching
+  weekdays) and `ratio` for anomaly alerts.
+- **Energy Price** (`energy-price`) returns the active rate and period now or
+  at a given timestamp, along with `ends_at` for the next rate change. It can
+  also find the cheapest contiguous window of a given duration within a range,
+  returning `{start, end, average_rate, currency}` (for example, to schedule an
+  appliance to finish before 07:00).
+- **Energy Price Period** (`energy-price-period`) triggers at each tariff
+  period boundary with `{period, rate, currency, starts_at, ends_at,
+  previous_period}` (plus `export_rate` when the tariff defines an export
+  credit). Boundaries missed while the server was offline can catch up up to
+  one week back according to the node's missed-deadline settings, and no
+  boundary fires twice.
 
 ## Filling and importing history
 
-Home Assistant entities fill from Home Assistant's hourly statistics, using
-the change of an energy meter or the mean of a power sensor. Home Assistant
-keeps no statistics for attributes, so a source that reads an attribute has no
-history and carries its usage across a silence. Home Assistant's statistics
-hours start on the UTC hour, so in a time zone offset by 30 or 45 minutes,
-each is shared between the two local hours it overlaps.
+Home Assistant entity sources backfill from Home Assistant's hourly long-term
+statistics (using cumulative deltas for energy meters and hourly means for
+power sensors). Because Home Assistant does not store statistics for entity
+attributes, attribute-based sources cannot backfill and carry usage across
+silences instead. Because Home Assistant statistics align to UTC hours, time
+zones with 30-minute or 45-minute offsets split each UTC hour proportionally
+across the two overlapping local hours.
 
-Controls and devices fill by replaying, through the same meter rules, the
-series their history forward writes to a Prometheus or InfluxDB connection.
-Filling never overwrites hours recorded live, except the two hours a filled
-silence starts and ends in, which were heard for only part of the hour.
+Controls and Karakuri devices backfill by replaying their forwarded Prometheus
+or InfluxDB series through the same meter rules. Backfilling never overwrites
+hours recorded live, except the two partial boundary hours where a silence
+started and ended.
 
-**Import history** on a source reads up to 400 days the same way, a day at a
-time in the background, and shows its progress on the source.
+Click **Import history** on a source (or call `import_energy_history`) to
+import up to 400 days of past data in the background, one day at a time, with
+progress displayed on the source.
 
 ## REST and MCP
 
-Reading needs `api:connections:read`, changing needs `api:connections:write`,
-and the dashboard preset needs `api:dashboards:write`.
+Reading energy data requires `api:connections:read`, editing requires
+`api:connections:write`, and generating the preset dashboard requires
+`api:dashboards:write`.
 
 | REST | MCP |
 | --- | --- |
@@ -184,9 +191,10 @@ and the dashboard preset needs `api:dashboards:write`.
 | `GET /api/energy/rollups?target=&measures=&from=&to=&period=` | `get_energy_rollups` |
 | `GET /api/energy/price?at=`, `GET /api/energy/price/cheapest?hours=&from=&to=` | `get_energy_price`, `find_cheapest_energy_window` |
 | `POST /api/energy/preset` | `create_energy_dashboard` |
-| `POST /api/connections/energy/timeseries/query` | `query_timeseries` with `connection_id` `energy` |
+| `POST /api/connections/energy/timeseries/query` | `query_timeseries` with `connection_id: "energy"` |
 
-A deleted source keeps its hours for 30 days. Karakuri then removes them.
+Deleted sources retain their historical rollups for 30 days before permanent
+removal.
 
 ## Limits
 
@@ -194,11 +202,11 @@ A deleted source keeps its hours for 30 days. Karakuri then removes them.
 | --- | --- |
 | Sources | 200 |
 | Groups | 50 |
-| Writes | Every 30 seconds |
-| History import | 400 days |
-| Cheapest window | 15 minutes to 48 hours, within 7 days |
-| Rollup | 10,000 periods |
+| Flush interval | Every 30 seconds |
+| History import | Up to 400 days |
+| Cheapest window | 15 minutes to 48 hours over REST/MCP (1 minute to 7 days in the flow node), within a 7-day search window |
+| Rollup query | 10,000 periods |
 
-Energy tracking covers electricity only, not gas or water. Karakuri does not
-fetch supplier price feeds. A flow can feed a dynamic price through a rate
-control.
+Energy tracking covers electricity only (not gas or water). Karakuri does not
+fetch utility price feeds directly; use a flow to write dynamic supplier rates
+into a rate control.

@@ -1,111 +1,112 @@
 # Scripting
 
-The script node runs your code in an isolated interpreter, not in the language you have installed
-on the server. There is no package manager, no module loader, and no filesystem. A script sees the
-message it was given, the variables it is allowed to read, and mediated capabilities such as HTTP.
-A script running in a server flow can also call eligible nodes through its language's node binding.
+The script node runs user code inside an isolated interpreter embedded in
+Karakuri, separate from any language runtimes installed on the server host.
+Scripts have no package manager, module loader, or host filesystem access. They
+receive the incoming message, flow/run/global variables, a mediated HTTP
+helper, and (inside server flows) bindings to call eligible flow nodes.
 
-A script can run any logic, but it cannot run programs on the host or reach connections
-and credentials directly. When it calls a node, the node runs with the same authority it has on
-the canvas.
+When a script calls another node through the node SDK, that called node runs
+with the same permissions and connection access it would have on the canvas.
 
-Each language below is a complete reference on its own. Read the one you are writing in.
+Each language section below is self-contained so you can jump directly to the
+language you are using.
 
 ## The sandbox
 
-| | JavaScript | Python | Bash |
-|---|---|---|---|
-| Runtime | built-in ECMAScript interpreter | CPython 3.12 on WebAssembly (WASI) | built-in bash interpreter |
-| Always available | yes | when the CPython module is installed | yes |
-| Filesystem | none | only the interpreter's own scratch directory, without symbolic links | none, except `/dev/null` |
-| Processes | none | none | no external commands at all |
-| Sockets | none | none | none |
-| Environment | none | four `PYTHON*` variables the runtime sets | only the message variables |
-| Network | `http()` only | `karakuri.get/post/http` only | `http` command only |
-| Wall clock | real | **frozen at 2022-01-01** | none |
+| Capability | JavaScript | Python | Bash |
+| --- | --- | --- | --- |
+| Runtime | Built-in ECMAScript interpreter | CPython 3.12 on WebAssembly (WASI) | Built-in Bash interpreter |
+| Availability | Always | When `python.wasm` is installed and `script.python_enabled` is true | Always |
+| Filesystem | None | Isolated scratch directory only (no symlinks) | None (except `/dev/null`) |
+| Processes | None | None | Builtins only; no external commands |
+| Raw sockets | None | None | None |
+| Environment | None | Four `PYTHON*` runtime variables | Message variables plus `$VARS`, `$FLOW`, and `$GLOBAL` |
+| Network | `http()` helper only | `karakuri.get/post/http` only | `http` builtin only |
+| Wall clock | Real system clock | Frozen at `2022-01-01` | None |
 
-Python runs on a 26 MB CPython WebAssembly module that releases, the Docker image, and builds
-from source include. An install built with `PYTHON_SCRIPTS=0` leaves it out. Without it the
-language picker still lists Python, and the node fails with a message saying the module is missing.
-To add it to such an install, run `make runtimes` in a checkout and copy `build/runtimes/python.wasm`
-into the install's `runtimes` directory, or point `script.python_wasm` at the file.
+Release archives, Docker images, and default source builds bundle the 26 MB
+CPython WebAssembly module. Builds created with `PYTHON_SCRIPTS=0` omit it; if
+selected on such an install, Python scripts fail with a missing-module error.
+To add Python support afterward, run `make runtimes` in a source checkout and
+copy `build/runtimes/python.wasm` into the installation's `runtimes` directory
+(or set `script.python_wasm` in `config.yaml`).
 
 ### Limits
 
-Every execution is bounded. The defaults come from the server's `script` configuration, and the
-node's own **Timeout** field overrides the wall-clock time.
+Server-wide defaults come from the `script` section of `config.yaml`. The
+script node's **Timeout** field overrides `script.timeout` per node.
 
-| Limit | Default | Setting |
-|---|---|---|
-| Wall-clock time | 30s | `script.timeout` |
-| Captured output | 256 KiB | `script.max_output` |
-| Outbound requests | 20 per execution | `script.max_http_requests` |
-| Each response body read | 8 MiB | `script.max_http_response` |
-
-Running out of time fails the node. Running out of output budget does not. The console keeps the
-lines it captured, appends `... output truncated`, and drops the rest.
+| Setting | Default | Description |
+| --- | --- | --- |
+| `script.timeout` | `30` s | Wall-clock execution time limit (exceeding it fails the node) |
+| `script.max_output` | `262144` bytes (256 KiB) | Captured console output cap (excess lines are dropped with `... output truncated`) |
+| `script.max_http_requests` | `20` | Outbound HTTP requests per execution |
+| `script.max_http_response` | `8388608` bytes (8 MiB) | Maximum response body read per HTTP request |
+| `script.memory_limit_mb` | `256` MiB | Memory cap per script execution (applied to Python WASI) |
+| `script.python_enabled` | `true` | Enable or disable Python execution in script nodes |
 
 ### Network policy
 
-`script.network` decides how far the script's own HTTP helper can reach. It does not restrict node functions.
+`script.network` controls where a script's built-in HTTP helper can connect
+(it does not restrict nodes invoked via `nodes` / `node`):
 
-- `full` allows any destination the host can reach. This is the default.
-- `bogons` allows public addresses only. Loopback, private ranges, link-local, carrier-grade NAT, and
-  the other reserved blocks are refused, which keeps scripts away from the LAN, from the server's
-  own services, and from cloud metadata endpoints. The check runs against the resolved IP of every
-  connection, so a hostname that points at `127.0.0.1` is rejected however it was spelled, and
-  redirects are checked the same way.
-- `none` refuses every outbound request.
+- `full` (default): allows any HTTP/HTTPS destination reachable from the server.
+- `bogons`: allows public IP addresses only. Loopback, RFC 1918 private ranges,
+  link-local, CGNAT, and other reserved ranges are blocked after DNS resolution
+  (including across redirects), preventing access to LAN hosts, local services,
+  and cloud metadata endpoints.
+- `none`: blocks all outbound HTTP helper calls.
 
-Only `http://` and `https://` URLs are accepted under any policy. Four redirect
-hops can be followed; the fifth is rejected.
+Only `http://` and `https://` URLs are allowed, and up to four redirects are
+followed (the fifth redirect is rejected).
 
 ## The node
 
-These sections apply to the script node in every language.
+These behaviors apply across JavaScript, Python, and Bash.
 
 ### Declaring ports
 
-A script node's ports come from the **Inputs** and **Outputs** lists in its config, not from the
-node type, so the canvas knows the shape of your script without running it. A port needs an ID; the
-label defaults to the ID and the type defaults to `any`. Declaring none leaves the node with one
-untyped input and one untyped output.
+Configure **Inputs** and **Outputs** on the script node so the editor can check
+port types statically. Each port requires an ID (label defaults to the ID; type
+defaults to `any`). Leaving both lists empty creates one `any` input and one
+`any` output.
 
-The editor enforces declared types. An output declared `object` cannot be wired to an input that
-wants a `string`. Use `any` when the payload depends on what arrives.
+The editor enforces port type compatibility (for example, an `object` output
+cannot wire into a `string` input). Use `any` when the payload type varies at
+runtime.
 
-With more than one output declared, the return value is read as an object keyed by port ID, and a
-key you leave out is a branch not taken. Each key's value becomes the payload on that branch.
-Returning something that is not an object when several outputs are declared fails the node.
+When multiple outputs are declared, return an object keyed by output port ID.
+Each included key sends its value out that branch; omitted keys emit nothing.
+Returning a non-object value when multiple outputs are declared fails the node.
 
 ### The error branch
 
-A script node always carries an **Error** output, whatever you declared, unless you claimed the
-port ID `err` for yourself. A failed script routes there when something is wired to it, and fails
-the run when nothing is. On the message path, the node's retry policy applies first unless a node
-call has already begun execution; see [Calling nodes](#calling-nodes).
+Every script node exposes an **Error** output (`err`) unless you declare your
+own output with ID `err`. Unhandled failures route to the error port if wired,
+or fail the flow run otherwise. On message edges, the node's retry policy runs
+first unless the script has already started executing a node call (see
+[Calling nodes](#calling-nodes)).
 
-A script pulled through a value edge is not retried. If it fails, the node that asked for its value
-fails before it runs, and that node's own error port is not used. Inside an AI agent's tool
-branch, the agent receives the failure as the tool's result instead.
+Scripts pulled over value edges are never retried. If a pulled script fails,
+the consuming node fails before running and does not use its error branch
+(inside an AI tool branch, the failure returns to the model as a tool error).
 
 ### Value edges
 
-A script's output can be wired to another node's **config field** instead of to its input. The
-engine pulls the value when the consuming node runs and remembers it for the rest of the run, so a
-script feeding three parameters executes once. If that script makes an HTTP call, it makes one call,
-not three.
+Wiring a script's output to another node's config parameter runs the script on
+demand when the consumer executes and caches the result for the rest of the
+run. If a script feeds three parameters in one run, it runs once.
 
-A pulled script runs when something asks for its value, which may not be when anything arrived on
-its input ports. A pulled script can call only pure nodes, the ones that compute a value without
-side effects. A call to an action node fails before the action starts.
+Pulled scripts can invoke only pure nodes (nodes without side effects). Calling
+an action node from a pulled script fails before that action runs.
 
 ### Calling nodes
 
-Scripts that the server flow engine runs receive a `nodes` global in JavaScript and Python, and a
-`node` builtin in Bash. Every eligible node type has a call target named by its
-exact type. Types also have a lower-camel alias when that alias is unambiguous. For example, all
-three of these JavaScript forms call the same Base64 Encode node:
+Scripts executed by the server flow engine can call eligible catalog nodes via
+the `nodes` global (JavaScript and Python) or the `node` builtin (Bash). Every
+eligible node is addressable by its canonical ID (such as `base64-encode`) and
+by an unambiguous lowerCamelCase alias (such as `base64Encode`):
 
 ```js
 const a = nodes["base64-encode"](config, { in: msg });
@@ -113,34 +114,32 @@ const b = nodes.base64Encode(config, { in: msg });
 const c = nodes.call("base64-encode", config, { in: msg });
 ```
 
-The logical argument list is the same in every language: call target, config, optional input
-messages, then optional invocation options. JavaScript and Python spell it:
+Signature in JavaScript and Python:
 
 ```text
 nodes.<type>(config, inputs?, options?) -> outputs
 nodes.call(type, config, inputs?, options?) -> outputs
 ```
 
-To pass options without inputs, skip the inputs with `undefined` or `null` in JavaScript and `None`
-in Python.
+To pass `options` without `inputs`, pass `undefined`/`null` in JavaScript or
+`None` in Python. In Bash, run `node <type> <config-json> [inputs-json
+[options-json]]` or `node call <type> ...`.
 
-Bash uses `node <type> <config-json> [inputs-json [options-json]]` and
-`node call <type> ...`, documented in the Bash section.
+- `config` (required, `{}` if empty): object using the node's config field IDs.
+- `inputs` (optional): object mapping input port IDs to full message objects
+  (for example, `{ in: msg }`).
+- `options` (optional):
+  - `id`: stable invocation ID, required for stateful nodes and unaudited
+    contributed nodes. Avoid deriving it from line numbers or loop indices if
+    state needs to persist across restarts.
+  - `retry`: retry policy object (`max_attempts`, `delay_ms`, `backoff`,
+    `max_delay_ms`, `jitter`) for retryable node types.
+  - `params`: values for config fields normally supplied via value edges.
 
-`config` is required but can be `{}`. Its keys are the same field IDs used by the node's config
-panel. `inputs` contains complete messages keyed by input port, so `{ in: msg }` passes the current
-message to a node with an `in` port. `options` can contain:
-
-- `id`: a stable invocation ID, required by stateful nodes and contributed nodes whose state
-  behavior has not been audited. Do not derive this ID from a source line or loop index when the
-  node's state must survive a restart.
-- `retry`: the same `max_attempts`, `delay_ms`, `backoff`, `max_delay_ms`, and `jitter` policy a
-  graph node accepts. A non-retryable node does not accept an override.
-- `params`: values for config fields that a graph would supply through value edges.
-
-A successful call returns every ordinary output port as an array of messages. An output with no
-messages is an empty array. Payload, topic, metadata, and grouping survive. Error ports are not
-returned because a failed call throws instead:
+A successful call returns a map from each ordinary output port ID to an array
+of output messages (empty array if nothing emitted), preserving payload, topic,
+metadata, and message grouping. Error ports are omitted because failures raise
+errors instead:
 
 ```js
 const encoded = nodes.base64Encode(
@@ -150,17 +149,17 @@ const encoded = nodes.base64Encode(
 return encoded.out[0]?.payload;
 ```
 
-Calls are synchronous and do not execute downstream graph nodes. The engine resolves connections,
-checks configuration and inputs, enforces payload types, applies the call's retry policy, and records
-each invocation in run history. Repeated calls have different invocation sequences; attempts within
-one call keep the same sequence. A call returns at most 1000 messages and 1 MiB of JSON result data.
+Calls run synchronously inside the engine without triggering downstream graph
+edges. Karakuri validates config and inputs, checks connection access, applies
+call-level retries, and records every call in run history. Each call is capped
+at 1,000 messages and 1 MiB of JSON result data.
 
-A failed call raises a `NodeCallError` in JavaScript and Python. Bash returns a structured error
-document with a nonzero status. The error includes the node type, invocation ID, sequence, attempt
-count, retry classification, and available details. Validation failures have zero attempts. Catch
-the exception or check the status to choose a fallback. Leave a JavaScript or Python exception
-uncaught, or propagate the Bash status as the script result, to fail the script node and use its
-normal error route:
+Failed calls throw `NodeCallError` in JavaScript and Python, or print a JSON
+error object and exit nonzero in Bash. Error details include `nodeType` /
+`node_type`, `invocationId` / `invocation_id`, `sequence`, `attempts`,
+`retryable`, `retryAfterMs` / `retry_after_ms`, `details`, and `fatal`
+(validation errors report `0` attempts). Catch the error to handle fallbacks,
+or let it propagate to fail the script node:
 
 ```js
 try {
@@ -171,53 +170,43 @@ try {
 }
 ```
 
-Once any call begins execution, the engine no longer retries the outer script node, so a later
-error cannot replay earlier calls. Put retries on the individual call. Nothing rolls back the
-external effects of earlier calls.
+Once a script begins executing any node call, Karakuri disables retries on the
+outer script node so earlier side effects are never replayed automatically;
+configure retries on individual calls instead.
 
-A script execution admits at most 100 calls. Exhausting that budget fails the script even if the
-exception or command status is caught. The script's wall-clock timeout includes time spent inside
-calls, including waits. The flow's own run timeout is measured separately and does not count time
-a run spends parked in a durable wait.
+Each script execution can make at most 100 node calls (exceeding this budget
+fails the script fatally even if caught). The script's wall-clock timeout
+includes time spent inside node calls, including waits (separate from the flow's
+run timeout, which excludes durable waits).
 
-Triggers, annotations, link and subflow routing, nested scripts, and fan-in nodes such as join,
-batch, and aggregate are not callable. Nodes whose inputs or outputs cannot be expressed as JSON
-or base64 text are also excluded. Plugin and agent nodes follow the same rules. A call to an
-unavailable type fails rather than reaching a different implementation.
+Triggers, annotations, link and subflow routers, nested script nodes, fan-in
+nodes (`join`, `batch`, `aggregate`), and nodes with non-JSON/non-base64 ports
+cannot be called from scripts. Calling an unavailable plugin or agent node type
+fails immediately.
 
-The `script.network` policy applies only to the script's own `http()` helper. An HTTP node, server
-file node, plugin, or agent action called through `nodes` has the same network, file, and host
-authority it has on the canvas, and no more.
-
-Called nodes can read and write run, flow, and global variables while the script is running. When
-the script finishes, only values the script itself changed are written back. Changes made by called
-nodes are preserved unless the script deliberately changed the same key. Called nodes see the
-script's initial variable snapshot, not uncommitted script writes.
+Called nodes can read and write run, flow, and global variables. When the
+script finishes, Karakuri merges only the keys the script itself modified so
+writes performed by called nodes remain intact unless overwritten by the
+script. Called nodes see the script's initial variable snapshot, not pending
+writes made by the script before the call.
 
 ### Editor completion and checks
 
-The flow JavaScript, Python, and Bash editors take node functions and documentation from the
-installed node types. They offer function and member completion, signature help, hover
-documentation, and diagnostics for syntax errors, wrong argument counts, missing or unknown options,
-incorrect values, and invalid output usage. Conditional fields stay optional in the editor, and the
-server checks them against their conditions.
+The flow editor provides autocompletion, signature help, hover docs, and static
+diagnostics for `nodes` / `node` calls across JavaScript, Python, and Bash,
+generated from the installed node catalog and each node's payload schema. You
+can save drafts with diagnostics, while test runs and deployment reject
+statically invalid calls. Computed configurations that cannot be checked
+statically are validated right before the call runs.
 
-Detailed output properties come from the node's payload schema. A node with only a broad output
-type falls back to `any`, so the editor neither invents properties nor rejects valid dynamic
-payloads. The server checks computed configuration, which the editor cannot check statically,
-before execution.
-
-You can save a draft that has diagnostics. Test runs and deployment reject statically known errors
-in the executable script. Static verification never executes a node or integration, and some
-checks can only happen when the script runs.
-
-These node functions and diagnostics appear only in supported server flow script editors. MQTT
-device scripts, payload transforms, remote-agent scripts, JSON documents, and Markdown do not
-receive them.
+Node SDK helpers and diagnostics are available in server flow script nodes
+only; MQTT device scripts, remote-agent scripts, and other editors do not have
+them.
 
 ### Testing a script
 
-**Test** in the editor opens the message the script receives, as JSON you can edit:
+Click **Test** in the script editor to run your code against an editable JSON
+input:
 
 ```json
 {
@@ -227,109 +216,106 @@ receive them.
 }
 ```
 
-Add `input` for a script that reads named ports, and `vars`, `flow`, or `global` for one that reads
-a variable scope. Running shows what the script printed alongside what it returned.
-
-It runs the real sandbox with the server's own limits and network policy, so what happens here is
-what happens in a run, with two differences: **variable writes are reported, not saved**, and
-`nodes` and `node` are unavailable. Use an isolated flow-node test or a flow test run for a script
-that calls nodes. Those tests can call every eligible node and can perform real actions.
+Include `input`, `vars`, `flow`, or `global` properties to populate named ports
+or variable scopes. Test runs use the real sandbox, limits, and network policy,
+with two differences: variable writes are displayed without being persisted,
+and `nodes` / `node` calls are unavailable. To test a script that invokes
+nodes, use an isolated flow-node test (`test_flow_node`) or a flow test run.
 
 ### Variable scopes
 
-Four scopes, however your language spells the accessors. The name defaults to `payload` and the
-scope to `msg`.
+All three languages expose four variable scopes (default key `payload`, default
+scope `msg`):
 
-| Scope | Lives for | Notes |
-|---|---|---|
-| `msg` | this message | Reads resolve a dot path; a path starting with `topic` or `meta` addresses that field, anything else reads the payload |
-| `run` | the whole run | Shared with nodes outside this message's path. Spelled `vars` as an object |
-| `flow` | across runs | Persisted |
-| `global` | across runs and flows | Persisted |
+| Scope | Lifetime | Notes |
+| --- | --- | --- |
+| `msg` | Current message | Dot paths starting with `topic` or `meta` access those envelope fields; other paths access `payload`. |
+| `run` | Current run | Shared across parallel branches (`vars` object). |
+| `flow` | Across runs of this flow | Persisted in the database. |
+| `global` | Across all flows | Persisted in the database. |
 
-The engine applies writes to `flow` and `global` **when the script finishes**, not at the moment of
-assignment, so two runs touching the same key settle last-writer-wins rather than
-serializing. A script that throws, exits non-zero, or times out discards these writes. Once the
-script itself finishes they are kept, even if the node then fails because its result has the wrong
-shape for its outputs.
+Writes to `flow` and `global` are committed when the script exits successfully
+(last-writer-wins if two runs update the same key concurrently). If the script
+throws, exits nonzero, or times out, its variable writes are discarded. Once
+the script completes cleanly, its writes persist even if the returned value
+later fails output-port validation.
 
 ---
 
 ## JavaScript
 
-Scripts run in a built-in ECMAScript interpreter. Your code is the body of a function, which is why
-a top-level `return` works.
+JavaScript runs in an embedded ECMAScript interpreter. Your code executes as
+the body of a function, so top-level `return` statements work.
 
 ### What is available
 
-Most of modern JavaScript through ES6 and beyond: `let`/`const`, arrow functions, template
-literals, classes, destructuring, spread, `Map`/`Set`, generators, `Symbol`, `BigInt`, optional
-chaining and `??`, `Object.entries`, `Array.prototype.flat`, `String.prototype.padStart`. The
-standard globals `JSON`, `Math`, `Date`, `RegExp`, and `encodeURIComponent` are all there, and
-`Date` is the real clock.
+Modern JavaScript syntax and builtins: `let`/`const`, arrow functions, template
+literals, classes, destructuring, spread, `Map`/`Set`, generators, `Symbol`,
+`BigInt`, optional chaining (`?.`), nullish coalescing (`??`), `Object.entries`,
+`Array.prototype.flat`, `String.prototype.padStart`, `JSON`, `Math`, `Date`
+(real system clock), `RegExp`, and `encodeURIComponent`.
 
-Not available: `require` and `import`. There is no module system, so a script is one file with no
-dependencies. No `fetch`, `setTimeout`, or `setInterval`. No `process`, `Buffer`, `atob`/`btoa`,
-`TextEncoder`, or `structuredClone`.
+Not available: `require`/`import`, `fetch`, `setTimeout`/`setInterval`,
+`process`, `Buffer`, `atob`/`btoa`, `TextEncoder`, and `structuredClone`.
 
-**Everything is synchronous.** There is no event loop. `Promise` exists and `async` functions can be
-defined, but `await` is a syntax error and nothing would ever resolve them. `http()` blocks until
-the response arrives and returns it, so a request needs no `await`.
+Execution is synchronous with no event loop. `await` is a syntax error, and
+`http()` blocks until the response arrives.
 
-Globals installed for you: `msg`, `payload`, `topic`, `meta`, `input`, `vars`, `flow`, `global`,
-`get`, `set`, `http`, `console`. Scripts in a server flow also receive `nodes`.
+Predefined globals: `msg`, `payload`, `topic`, `meta`, `input`, `vars`, `flow`,
+`global`, `get`, `set`, `http`, `console`, and (in server flows) `nodes`.
 
 ### The message
 
 ```js
-payload          // the payload on the first input port
-topic            // the topic
-meta             // the metadata object
+payload          // payload on the first input port
+topic            // message topic
+meta             // metadata object
 msg              // { payload, topic, meta }
-input.threshold  // the payload on a port declared "threshold"
+input.threshold  // payload on an input port named "threshold"
 ```
 
-Every declared input arrives in `input` under its ID, including the first. `payload` is the same
-value reached the short way. A port nothing is wired to is `undefined`, so read it with a fallback:
+All declared inputs appear in `input` by port ID, and unwired ports are
+`undefined`:
 
 ```js
 const limit = Number(input.threshold ?? 30);
 ```
 
-These are a snapshot. Assigning to `payload` or `msg.payload` changes nothing outside the script.
+These variables are read-only snapshots; mutating `payload` or `msg.payload`
+does not modify the outgoing message unless you return it or use `set()`.
 
 ### Returning a value
 
-`return` a value and it becomes the new payload. **Return nothing and the payload passes through
-unchanged**, which is what a script that only logs or only writes variables wants.
+Return a value to set the outgoing payload. Returning `undefined` (or omitting
+`return`) passes the incoming payload through unchanged:
 
 ```js
 return { celsius: reading, hot: reading > 30 };
 ```
 
-With several outputs declared, return an object keyed by port ID:
+With multiple outputs declared, return an object keyed by port ID:
 
 ```js
 // Outputs: "hot", "cold"
 return reading > 30 ? { hot: reading } : { cold: reading };
 ```
 
-The value crosses the boundary as JSON, so objects, arrays, strings, numbers, booleans, and null
-survive; functions, classes, and cyclic references do not. A script that both returns a value and
-writes the payload with `set()` gets the return value, because the engine applies it last.
+Values serialize as JSON (objects, arrays, strings, numbers, booleans, and
+`null`; functions, class instances, and cyclic references are not supported).
+If you both call `set("payload...", ...)` and return a value, the returned
+value wins.
 
 ### Variables
 
 ```js
-const count = get("count", "flow") || 0;   // read; scope defaults to "msg"
-set("count", count + 1, "flow");           // write
-const temp = get("payload.temperature");   // dot path into the message
-set("payload.tag", "seen");                // writes the outgoing message
-set("count", null, "flow");                // null clears
+const count = get("count", "flow") || 0;   // scope defaults to "msg"
+set("count", count + 1, "flow");
+const temp = get("payload.temperature");
+set("payload.tag", "seen");                // modifies outgoing message
+set("count", null, "flow");                // null deletes the key
 ```
 
-`vars`, `flow`, and `global` are also plain objects, and assigning into them is equivalent to
-calling `set`:
+You can also read and assign directly on `vars`, `flow`, and `global`:
 
 ```js
 flow.count = (flow.count || 0) + 1;
@@ -348,30 +334,32 @@ const res2 = http({
 const res3 = http("https://api.example.com/items", { method: "DELETE" });
 ```
 
-A response is `{ status, ok, headers, body, error }`. `ok` is true for a 2xx status, `headers` have
-lower-cased names, and `body` is text. A refused or failed request **does not throw**. It comes back
-with `error` set, so check `error` before trusting the body.
+Responses have `{ status, ok, headers, body, error }`, with lowercase header
+names, text `body`, and `ok: true` for 2xx status codes. Failed or blocked
+requests return an object with `error` populated instead of throwing:
 
 ```js
 if (res.error) throw new Error("request failed: " + res.error);
-const data = res.json();   // throws when the body is not JSON
+const data = res.json();   // throws if body is not valid JSON
 ```
 
 ### Logging
 
-`console.log`, `.info`, `.warn`, `.error`, and `.debug` all capture to the node's run history, so a
-script's logs show up in the run panel without wiring a debug node. Objects render as JSON.
+`console.log`, `.info`, `.warn`, `.error`, and `.debug` record directly to the
+node's run history (objects serialize as JSON).
 
 ### Binary payloads
 
-A binary payload arrives as **base64 text**, because JSON cannot carry raw bytes. There is no
-`atob` and no `Buffer` here, so JavaScript cannot decode one. Put a `base64` node before the script to hand it a decoded value, or pass the text through and let a node
-downstream decode it.
+Binary payloads arrive as base64 strings because the JavaScript sandbox
+exchanges values as JSON. Because `atob` and `Buffer` are unavailable in the
+JavaScript sandbox, either use Python when you need to inspect raw bytes inside
+a script, or pass the base64 string out of the script and declare the output
+port type as `binary` (or decode it in a downstream `base64` node).
 
 ### Failure
 
-Throwing fails the node, as does running past the timeout. Syntax errors are reported against your
-own line numbers.
+Throwing an exception or exceeding the timeout fails the node. Syntax error
+line numbers map directly to your script.
 
 ```js
 if (!payload.id) throw new Error("payload has no id");
@@ -402,54 +390,52 @@ return { reading, limit, over: reading > limit };
 
 ## Python
 
-Scripts run on CPython 3.12 compiled to WebAssembly, under WASI. The interpreter is real CPython
-with the real standard library. WASI provides no sockets and no processes, and the only directories
-that exist are the interpreter's own.
+Python scripts run in CPython 3.12 compiled to WebAssembly (WASI) with the
+standard pure-Python library and no access to host sockets, processes, or
+files.
 
 ### What is available
 
-The standard library: `json`, `re`, `datetime`, `math`, `base64`, `hashlib`, `uuid`, `random`,
-`collections`, `itertools`, `functools`, `decimal`, `statistics`, `csv`, `io`, `textwrap`, and the
-rest of the pure-Python modules.
+Standard pure-Python modules including `json`, `re`, `datetime`, `math`,
+`base64`, `hashlib`, `uuid`, `random`, `collections`, `itertools`, `functools`,
+`decimal`, `statistics`, `csv`, `io`, and `textwrap`.
 
-Not available: `socket` raises `OSError` and `subprocess` reports that WASI has no processes.
-`threading` cannot start a thread. `urllib` imports and then fails at connect time, because it needs
-the sockets that are not there. Use `karakuri.get` and `karakuri.post` instead. There is no host
-filesystem to open.
+Not available: `socket` (raises `OSError`), `subprocess`, `threading`,
+`urllib` (fails on connect), and host filesystem paths. Use `karakuri.get`,
+`karakuri.post`, and `karakuri.http` for HTTP requests.
 
-**The clock is frozen.** Python has no access to the host clock, so `time.time()` and
-`datetime.now()` report 2022-01-01 in every run and advance by microseconds regardless of how long
-the script takes. Take the time from the message, from a variable, or from a
-node that knows it.
+**Frozen clock**: WASI runs with a frozen clock, so `time.time()` and
+`datetime.now()` always start at `2022-01-01` and only tick by microseconds.
+Read real timestamps from the incoming message, variables, or an upstream node.
 
-**Four names are taken.** `input`, `vars`, `get`, and `set` are the message and variable accessors
-inside your script. The Python builtins they shadow stay reachable as `builtins.input`,
-`builtins.vars`, and `builtins.set`. Scripts in a server flow also receive `nodes`.
+**Shadowed builtins**: `input`, `vars`, `get`, and `set` are bound to Karakuri
+message and variable helpers. Access the Python builtins via `builtins.input`,
+`builtins.vars`, and `builtins.set`. Server flow scripts also receive `nodes`.
 
 ### The message
 
 ```python
-payload                     # the payload on the first input port
-topic                       # the topic
-meta                        # the metadata dict
+payload                     # payload on the first input port
+topic                       # message topic
+meta                        # metadata dict
 msg                         # {"payload": ..., "topic": ..., "meta": ...}
-input["threshold"]          # the payload on a port declared "threshold"
+input["threshold"]          # payload on an input port named "threshold"
 ```
 
-Every declared input arrives in `input` under its ID, including the first. `payload` is the same
-value reached the short way. A port nothing is wired to is missing from the dict, so read it with a
-fallback:
+Unwired input ports are omitted from `input`:
 
 ```python
 limit = float(input.get("threshold", 30))
 ```
 
-These are a snapshot. Rebinding `payload` changes nothing outside the script.
+These objects are snapshots; rebinding `payload` does not change the outgoing
+message unless assigned to `result` or updated with `set()`.
 
 ### Calling nodes
 
-A script in a server flow receives `nodes` in its globals and as `karakuri.nodes`. Exact
-node types use item access, aliases use attributes, and `nodes.call` accepts a computed type:
+Server flow scripts receive `nodes` as a global and at `karakuri.nodes`. Use
+item lookup for canonical names, attributes for aliases, or `nodes.call` for
+dynamic names:
 
 ```python
 import karakuri
@@ -466,12 +452,13 @@ same = nodes.call("base64-encode", config, {"in": msg})
 result = encoded["out"][0]["payload"]
 ```
 
-Inputs and outputs are dictionaries of complete messages. Every ordinary output is a list, including
-when it is empty. Config, input, and option field IDs are the same ones the node's config panel
-uses. To pass options without message inputs, use `None` for inputs. Binary payloads remain base64 text.
+Inputs and outputs are dicts of full messages; every ordinary output port maps
+to a list of messages. Pass `None` for inputs when supplying options alone.
+Binary payloads stay base64 strings.
 
-A failure raises `karakuri.NodeCallError`. Its attributes are `message`, `node_type`,
-`invocation_id`, `sequence`, `attempts`, `retryable`, `retry_after_ms`, `details`, and `fatal`:
+Failed calls raise `karakuri.NodeCallError` with attributes `message`,
+`node_type`, `invocation_id`, `sequence`, `attempts`, `retryable`,
+`retry_after_ms`, `details`, and `fatal`:
 
 ```python
 try:
@@ -485,15 +472,14 @@ except karakuri.NodeCallError as error:
     result = {"state": "unknown"}
 ```
 
-An uncaught exception fails the script. Catching a call-budget exception does not let the script
-finish. Standalone tests, device scripts, and remote-agent
-Python scripts do not receive `nodes`.
+An uncaught exception fails the script, and call-budget errors fail fatally
+even if caught. Standalone script tests, MQTT device scripts, and remote-agent
+scripts do not receive `nodes`.
 
 ### Returning a value
 
-Assign to `result`, or define `handle(msg)` and return from it. **Leave `result` unset and the
-payload passes through unchanged**, which is what a script that only logs or only writes variables
-wants.
+Assign to `result`, or define a `handle(msg)` function and return from it.
+Leaving `result` unset passes the incoming payload through unchanged:
 
 ```python
 result = {"celsius": reading, "hot": reading > 30}
@@ -504,36 +490,34 @@ def handle(msg):
     return {"topic": msg["topic"]}
 ```
 
-With several outputs declared, set `result` to a dict keyed by port ID:
+For multiple declared outputs, assign a dict keyed by port ID:
 
 ```python
 # Outputs: "hot", "cold"
 result = {"hot": reading} if reading > 30 else {"cold": reading}
 ```
 
-The value crosses the boundary as JSON, so dicts, lists, strings, numbers, booleans, and None
-survive; anything else is rendered as its string form. A script that both sets `result` and writes
-the payload with `set()` gets `result`, because the engine applies it last.
+JSON-native types (`dict`, `list`, `str`, `int`, `float`, `bool`, `None`)
+serialize directly; other objects convert to strings. `result` takes precedence
+over `set("payload...", ...)`.
 
 ### Variables
 
 ```python
-count = get("count", "flow") or 0     # read; scope defaults to "msg"
-set("count", count + 1, "flow")       # write
-temp = get("payload.temperature")     # dot path into the message
-set("payload.tag", "seen")            # writes the outgoing message
-set("count", None, "flow")            # None clears
+count = get("count", "flow") or 0     # scope defaults to "msg"
+set("count", count + 1, "flow")
+temp = get("payload.temperature")
+set("payload.tag", "seen")            # modifies outgoing message
+set("count", None, "flow")            # None deletes the key
 ```
 
-`vars`, `flow`, and `global` are also plain dicts, and assigning into them is equivalent to calling
-`set`:
+You can also read and write `vars`, `flow`, and `global` directly as dicts
+(import `karakuri.global_` if referencing it via the module, since `global` is
+a Python keyword):
 
 ```python
 flow["count"] = flow.get("count", 0) + 1
 ```
-
-The module attribute for the global scope is `karakuri.global_`, because `global` is a Python
-keyword, but your script's own namespace still calls it `global`.
 
 ### HTTP
 
@@ -541,12 +525,12 @@ keyword, but your script's own namespace still calls it `global`.
 import karakuri
 
 res = karakuri.get("https://api.example.com/status")
-res = karakuri.post("https://api.example.com/items", {"name": "thing"})   # sends JSON
+res = karakuri.post("https://api.example.com/items", {"name": "thing"})   # JSON body
 res = karakuri.http("PUT", url, headers={"X-Key": "..."}, body="raw text")
 ```
 
-A `Response` carries `status`, `ok` (a 2xx status), `headers` with lower-cased names, and `body` as
-text, plus `json()` to decode it. A refused or failed request raises `karakuri.HTTPError`.
+`Response` provides `status`, `ok` (2xx), lowercase `headers`, text `body`, and
+`json()`. Network and policy errors raise `karakuri.HTTPError`:
 
 ```python
 try:
@@ -558,23 +542,23 @@ except karakuri.HTTPError as err:
 
 ### Logging
 
-`print()` captures to the node's run history, so a script's logs show up in the run panel without
-wiring a debug node.
+`print()` writes to the node's run history.
 
 ### Binary payloads
 
-A binary payload arrives as **base64 text**, because JSON cannot carry raw bytes. Python is the one
-language here that can decode it in the script:
+Binary payloads arrive as base64 text and can be decoded directly with Python's
+`base64` module:
 
 ```python
 import base64
 raw = base64.b64decode(payload)
-result = base64.b64encode(raw).decode()   # base64 text going back out
+result = base64.b64encode(raw).decode()
 ```
 
 ### Failure
 
-Raising fails the node, as does running past the timeout. The traceback shows only your own frames.
+Raising an unhandled exception or hitting the timeout fails the node.
+Tracebacks include only your script frames.
 
 ```python
 if "id" not in payload:
@@ -604,63 +588,60 @@ result = {"reading": reading, "limit": limit, "over": reading > limit}
 
 ## Bash
 
-Scripts run in a built-in bash interpreter that never starts a process. The language is bash; the
-command set is not.
+Bash scripts run in an embedded Bash interpreter that never spawns external
+processes.
 
 ### What is available
 
-The shell itself, in full: functions, arrays, arithmetic, `[[ ]]`, `case`, loops, parameter
-expansion (`${v^^}`, `${v:1:2}`, `${#v}`, `${v/a/b}`), brace expansion, command substitution, pipes,
-redirects, heredocs, `trap`, `local`. Builtins such as `echo`, `printf`, `read`, `test`, `export`,
-and `exit` work as usual.
+Full Bash syntax and shell builtins: functions, arrays, arithmetic, `[[ ]]`,
+`case`, loops, parameter expansion (`${v^^}`, `${v:1:2}`, `${#v}`, `${v/a/b}`),
+brace expansion, command substitution, pipes, redirects, heredocs, `trap`,
+`local`, `echo`, `printf`, `read`, `test`, `export`, and `exit`.
 
-Not available: every external command. There is no `cat`, `date`, `sed`, `awk`, `grep`, `jq`,
-`curl`, `sleep`, or `base64`. The interpreter denies anything not in the table below, so a script
-cannot reach the host by spawning a process. `/dev/null` is the only path that opens, and `$PATH`
-and `$HOME` are empty. The script sees no files. A glob matches nothing and stays literal, file tests such as `[ -e path ]` are always false, and `$PWD` is the root.
+External commands (`cat`, `date`, `sed`, `awk`, `grep`, `jq`, `curl`, `sleep`,
+`base64`, etc.) are blocked. `/dev/null` is the only openable path, `$PATH` and
+`$HOME` are empty, `$PWD` is `/`, globs match nothing, and file tests like
+`[ -e path ]` always return false.
 
-Commands provided instead:
+Sandbox builtins provided for Bash scripts:
 
-| Command | Does |
-|---|---|
-| `log <message>` | Writes to the run log (stderr), leaving stdout clean |
-| `http <method> <url> [body] [header:value ...]` | Performs a request; body to stdout, status to stderr |
-| `jsonget <path> [json]` | Reads a dot path out of a JSON document, or out of stdin when the document is omitted. Numeric segments index arrays. An integer prints with the digits the document wrote, at any size |
-| `getvar [-s <scope>] [name]` | Prints a variable |
-| `setvar [-s <scope>] <name> [value]` | Writes a variable; a value that parses as JSON is stored decoded |
-| `node <type> <config> [inputs] [options]` | Server flows only: calls an eligible node through the engine and prints its output or error as JSON |
+| Builtin | Description |
+| --- | --- |
+| `log <message>` | Writes to the run log (stderr) without affecting stdout |
+| `http <method> <url> [body] [header:value ...]` | Makes an HTTP request; writes body to stdout and status code to stderr |
+| `jsonget <path> [json]` | Extracts a dot path from a JSON string (or stdin if omitted). Numeric segments index arrays; integers print exact digits |
+| `getvar [-s <scope>] [name]` | Prints a variable value |
+| `setvar [-s <scope>] <name> [value]` | Writes a variable (valid JSON values are stored decoded) |
+| `node <type> <config> [inputs] [options]` | Server flows only: calls an eligible node and prints its JSON result or error |
 
 ### The message
 
 ```bash
-$PAYLOAD   # the payload on the first input port, as JSON, also on stdin
-$TOPIC     # the topic
-$META      # the metadata, as JSON
-$INPUT     # every connected port, as JSON keyed by port ID
-$MSG       # the complete first input message, as JSON
+$PAYLOAD   # payload on the first input port as JSON (also passed on stdin)
+$TOPIC     # message topic
+$META      # metadata object as JSON
+$INPUT     # all connected input ports as JSON keyed by port ID
+$MSG       # complete first input message as JSON
 ```
 
-Read into any of them with `jsonget`. With no second argument it reads stdin:
+Parse JSON values with `jsonget` (reads stdin when the second argument is
+omitted):
 
 ```bash
 reading=$(jsonget temperature "$PAYLOAD")
-reading=$(jsonget temperature)              # same thing, from stdin
-limit=$(jsonget threshold "$INPUT")         # a port declared "threshold"
-```
-
-A path that is not there prints nothing, so fill in a fallback:
-
-```bash
+reading=$(jsonget temperature)              # reads from stdin
+limit=$(jsonget threshold "$INPUT")
 [ -z "$limit" ] && limit=30
 ```
 
-Scalars print bare so they interpolate cleanly; objects and arrays print as JSON.
+Scalars print without quotes; objects and arrays print as JSON. Missing paths
+print nothing.
 
 ### Calling nodes
 
-A script in a server flow receives a `node` builtin. It is part of the sandbox, not an external
-command. Use the exact type or an unambiguous alias as the first argument, followed by
-config, inputs, and options as JSON documents. `node call` accepts a computed type:
+Server flow scripts provide the `node` builtin. Pass the canonical node type or
+alias (or `node call <type>` for dynamic names), followed by JSON arguments for
+config, inputs, and options:
 
 ```bash
 config='{"property":"payload","target":"payload","encoding":"standard","padding":true}'
@@ -671,15 +652,10 @@ same=$(node call base64-encode "$config" "$inputs")
 jsonget out.0.payload "$encoded"
 ```
 
-`MSG` contains the complete first input message, which makes the common `{"in": ...}` envelope
-possible without a JSON encoder. Inputs and outputs contain complete messages keyed by port. Every
-ordinary output is an array, including when it is empty. To pass options without inputs, pass `{}`
-as the inputs argument.
-
-A successful call prints its output object and exits zero. A failed call prints a structured error
-object and exits nonzero. The error fields are `name`, `message`, `node_type`, `invocation_id`,
-`sequence`, `attempts`, `retryable`, optional `retry_after_ms`, optional `details`, and `fatal`.
-Command substitution captures that document in both cases:
+Pass `{}` for inputs when supplying options alone. Successful calls print the
+output object and exit `0`; failed calls print a JSON error object (`name`,
+`message`, `node_type`, `invocation_id`, `sequence`, `attempts`, `retryable`,
+optional `retry_after_ms`, optional `details`, `fatal`) and exit nonzero:
 
 ```bash
 state_config='{"connection":"home-assistant-uuid","entity_id":"light.kitchen"}'
@@ -693,29 +669,29 @@ else
 fi
 ```
 
-Checking the status handles the failure. An unchecked status that becomes the script result fails
-the node under ordinary shell rules. A call-budget failure remains fatal even when its status is
-checked. Calls run as simple foreground commands; a `node` call in the background or in a pipeline
-is rejected before it runs. Computed or escaped command names, command wrappers, aliases, `shopt`,
-`eval`, traps, and duplicate function declarations are also rejected when `node` is available,
-because they could hide a node call from the check that runs before the script starts. Standalone
-tests, device scripts, and remote-agent Bash scripts do not receive `node`.
+Handling the nonzero exit status recovers from the error (call-budget errors
+remain fatal even when handled). When `node` is enabled, node calls must run as
+simple foreground commands (not in background jobs or pipelines), and dynamic
+shell constructs that hide command names from static checks (computed or
+escaped command names, command wrappers, aliases, `shopt`, `eval`, `trap`, and
+duplicate function definitions) are rejected before execution. Standalone
+tests, device scripts, and remote-agent scripts do not receive `node`.
 
 ### Returning a value
 
-Standard output is the result: parsed as JSON when it parses, kept as trimmed text when it does not.
-**Print nothing and the payload passes through unchanged**, which is what a script that only logs or
-only writes variables wants.
+Stdout becomes the outgoing payload: parsed as JSON if valid, or kept as
+trimmed text otherwise. Printing nothing passes the incoming payload through
+unchanged:
 
 ```bash
 printf '{"celsius": %s, "hot": %s}\n' "$reading" "$hot"
 ```
 
-With several outputs declared, print an object keyed by port ID:
+With multiple outputs declared, print a JSON object keyed by port ID:
 
 ```bash
 # Outputs: "hot", "cold"
-# The shell test is integer-only, so trim any decimal before comparing.
+# Strip decimals for Bash integer comparisons.
 if [ "${reading%%.*}" -gt 30 ]; then
   printf '{"hot": %s}\n' "$reading"
 else
@@ -723,22 +699,21 @@ else
 fi
 ```
 
-Logging goes to stderr for this reason. An `echo` meant as a progress message would corrupt the
-payload.
+Always use `log` (stderr) for debug messages so stdout stays clean.
 
 ### Variables
 
 ```bash
-count=$(getvar -s flow count)        # read; scope defaults to msg
+count=$(getvar -s flow count)        # scope defaults to msg
 [ -z "$count" ] && count=0
-setvar -s flow count $((count+1))    # write
-temp=$(getvar payload.temperature)   # dot path into the message
-setvar payload.tag seen              # writes the outgoing message
-setvar -s flow count                 # no value clears
+setvar -s flow count $((count+1))
+temp=$(getvar payload.temperature)
+setvar payload.tag seen              # modifies outgoing message
+setvar -s flow count                 # omitting value deletes the key
 ```
 
-`$VARS`, `$FLOW`, and `$GLOBAL` hold the three non-message scopes as JSON documents to read with
-`jsonget`. They are a snapshot. Write with `setvar`.
+`$VARS`, `$FLOW`, and `$GLOBAL` hold read-only JSON snapshots of those scopes
+for use with `jsonget`; write changes with `setvar`.
 
 ### HTTP
 
@@ -747,8 +722,8 @@ body=$(http GET https://api.example.com/status)
 body=$(http POST https://api.example.com/items '{"name":"thing"}' Content-Type:application/json)
 ```
 
-The response body goes to stdout and the status to stderr, so `$(http ...)` captures the body
-alone. A refused or failed request exits non-zero, so handle it explicitly:
+The response body prints to stdout and the HTTP status to stderr, so `$(http
+...)` captures only the body. Failed or blocked requests exit nonzero:
 
 ```bash
 body=$(http GET "$url") || exit 1
@@ -756,20 +731,19 @@ body=$(http GET "$url") || exit 1
 
 ### Logging
 
-`log <message>` writes to the run log, so it shows up in the run panel without wiring a debug node.
-Anything else you send to stderr lands there too.
+Use `log <message>` or write to stderr to record entries in the run log.
 
 ### Binary payloads
 
-A binary payload arrives as **base64 text** in `$PAYLOAD`, because JSON cannot carry raw bytes.
-There is no `base64` command in the sandbox, so bash cannot decode one. Put a `base64` node
-before the script to hand it a decoded value, or pass the text through and let a node downstream
-decode it.
+Binary payloads arrive as base64 text in `$PAYLOAD`. Because `base64` is not
+available in the Bash sandbox, either use Python to process raw bytes, or pass
+the base64 string out and set the output port type to `binary` (or decode it
+with a downstream `base64` node).
 
 ### Failure
 
-Exiting non-zero fails the node, as does running past the timeout. Nothing else does. A command that
-fails mid-script leaves the script running unless you check it.
+Exiting nonzero or timing out fails the node. Mid-script command failures do
+not abort the script automatically unless checked (or `set -e` is enabled):
 
 ```bash
 [ -n "$reading" ] || { log "payload has no temperature"; exit 1; }
@@ -783,7 +757,7 @@ reading=$(jsonget temperature "$PAYLOAD")
 limit=$(jsonget threshold "$INPUT")
 [ -z "$limit" ] && limit=30
 
-# The shell test is integer-only, so trim any decimal before comparing.
+# Strip decimals for Bash integer comparisons.
 if [ "${reading%%.*}" -gt "${limit%%.*}" ]; then
   http POST https://api.example.com/alert \
     "{\"topic\":\"$TOPIC\",\"reading\":$reading}" \

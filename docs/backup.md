@@ -1,168 +1,185 @@
 # Backup
 
-A backup is one file holding everything an installation needs to come back on
-the same machine or a new one. It contains the encryption key, and with the
-key every stored credential and the agent CA, so the file is encrypted under a
-passphrase. Backups run while the server works. A restore runs from the
-command line with the server stopped.
+A Karakuri backup is a single encrypted archive containing everything needed to
+restore an installation on the same host or move it to a new one. Because the
+archive includes the server's encryption key, stored connection credentials, and
+the agent CA, it is always encrypted with a passphrase. Backups run online while
+the server is running; restores run from the command line while the server is
+stopped.
 
-Manage backups under **Settings, Backup**, with the `karakuri backup`
-commands, or through the REST routes and MCP tools listed at the end.
+You can manage backups in the web interface under **Settings > Backup**, from
+the command line with `karakuri backup`, or through the REST API and MCP tools
+listed at the end of this guide.
 
 ## What an archive holds
 
-| Part | Notes |
+| Component | Contents |
 | --- | --- |
-| The database | Every table from one moment, including deleted rows that are kept. |
-| Encryption key and JWT secret | `security.encryption_key` and `security.jwt_secret` from the config file. Nothing else from the config is carried. |
-| Agent server identity | `agents/server.pem` and `server-key.pem`. The agent CA itself is in the database. |
+| Database | A consistent snapshot of every table, including retained soft-deleted rows. |
+| Server secrets | `security.encryption_key` and `security.jwt_secret` from `config.yaml`. Other config settings stay local to each host. |
+| Agent server identity | `agents/server.pem` and `agents/server-key.pem` (the agent CA itself is stored in the database). |
 | Widget uploads | `uploads/`. |
-| Flow SQLite databases | `sql/`, each a whole database even when a flow was writing it. |
-| Flow files | Each `storage.roots` entry under the data directory, by default `files/`. |
-| Undelivered history | `history-spool/`, the points history forwarding has not yet written. |
+| Flow SQLite databases | `sql/`, copied cleanly even while flows are writing to them. |
+| Flow files | Any `storage.roots` directories located inside the data directory (`files/` by default). |
+| Undelivered history | `history-spool/`, containing buffered time-series points waiting to be written. |
 
-Every archive's manifest lists what is left out: rendered dashboard images,
-assistant traces, logs, the script runtime cache, flow file roots outside the
-data directory, and external plugin executables. Plugins are built for one
-platform, so the archive lists them by name and version, and a restore names
-the ones the new machine lacks. Their settings are in the database.
+Each archive's `manifest.json` records what was excluded: rendered dashboard
+images, editor assistant traces, log files, the script runtime cache,
+`storage.roots` directories outside the data directory, and external plugin
+binaries. Because external plugins are platform-specific executables, the
+manifest lists their names and versions so a restore can warn you if any are
+missing on the new machine. Plugin settings are stored in the database and are
+included automatically.
 
-When a part is a symbolic link to a directory, such as `uploads/` kept on
-another disk, the backup follows it and archives its files. Links inside a
-part are left out. A restore moves the link aside and puts a directory in its
-place.
+If a backed-up directory (such as `uploads/`) is a symbolic link to another disk,
+Karakuri follows the top-level link and archives its files. Symlinks inside a
+backed-up directory are skipped. During a restore, an existing top-level symlink
+is moved aside and replaced with a regular directory.
 
-Each part is copied consistently, but the database and the flow SQLite
-databases are not copied at the same instant. A flow that writes both in one
-run can restore with one write and not the other.
+Each component is captured consistently on its own, though the main database and
+the per-flow SQLite files under `sql/` are not frozen at the exact same instant.
+If a flow writes to both during a backup, the archive can capture one write
+without the other.
 
-## The file
+## Archive format
 
-Archives are named `karakuri-<host>-<YYYYMMDDTHHMMSSZ>.tar.zst.age`. Each is a
-tar stream, compressed with zstd and encrypted with
-[age](https://age-encryption.org) under a passphrase. Karakuri refuses an
-archive with a changed byte, a cut-off file, or a wrong passphrase. If karakuri
-itself will not start, the standard tools open one:
+Archives are named `karakuri-<host>-<YYYYMMDDTHHMMSSZ>.tar.zst.age`: a tar
+archive compressed with zstd and encrypted with
+[age](https://age-encryption.org) using your passphrase. Karakuri rejects any
+archive with a modified byte, truncated data, or wrong passphrase. If Karakuri
+cannot start, you can decrypt and unpack an archive with standard CLI tools:
 
 ```sh
 age -d karakuri-lab-20261106T030000Z.tar.zst.age | zstd -d | tar -x
 ```
 
-`manifest.json`, the last entry, records the version, the time, the database
-engine, row counts, each part's size and SHA-256, the plugins, and what was
-left out.
+The last entry in the tar stream is `manifest.json`, which records the Karakuri
+version, timestamp, database engine, table row counts, per-part sizes and
+SHA-256 digests, installed plugins, and excluded paths.
 
-A passphrase has at least 12 characters. **A lost passphrase cannot be
-recovered**, and without it the archive is unreadable. Keep a copy somewhere
-other than the server.
+Passphrases must be at least 12 characters long. **A lost passphrase cannot be
+recovered**, and the archive cannot be opened without it. Store a copy of the
+passphrase off the server.
 
 ## Command line
 
-Every command reads the passphrase from `--passphrase-file`, the
-`KARAKURI_BACKUP_PASSPHRASE` variable, or a prompt. It never takes the
-passphrase as an argument, because other users can read arguments.
+Commands that need the passphrase (`create`, `verify`, and `restore`) read it
+from `--passphrase-file`, the `KARAKURI_BACKUP_PASSPHRASE` environment
+variable, or an interactive prompt. The passphrase is never accepted as a
+command-line flag because command arguments are visible to other local users.
 
-| Command | What it does |
+| Command | Action |
 | --- | --- |
-| `karakuri backup create [--output DIR]` | Writes and verifies an archive, with the server running or not. The directory defaults to the schedule's. |
-| `karakuri backup verify ARCHIVE` | Reads the whole archive and prints its manifest, or the part that does not match. |
-| `karakuri backup list [--dir DIR]` | Lists archives with size, time, and verification. |
-| `karakuri backup restore ARCHIVE [--replace]` | Restores into this installation. |
+| `karakuri backup create [--output DIR]` | Creates and verifies an archive (works whether the server is running or stopped). Defaults to the scheduled backup directory. |
+| `karakuri backup verify ARCHIVE` | Decrypts and verifies the entire archive, printing its manifest or the first mismatched component. |
+| `karakuri backup list [--dir DIR]` | Lists archives with their size, timestamp, and verification state. Does not require a passphrase. |
+| `karakuri backup restore ARCHIVE [--replace]` | Restores an archive into the current installation. |
 
 ## Restoring
 
-1. Stop the server. A restore refuses while a server holds
-   `<data>/karakuri.lock`.
-2. On a new machine, install karakuri and its config first. The restore keeps
-   the target's addresses, ports, paths, and database settings.
-3. Run `karakuri backup restore ARCHIVE`. The restore refuses an installation
-   that already has users unless `--replace` is given. With `--replace`, it
-   first backs up the current state beside the archive under the same
-   passphrase.
-4. Start the server. It upgrades an older archive's database as any upgrade
-   does, and enrolled agents reconnect without enrolling again.
+1. Stop Karakuri. Restore refuses to run while `<data>/karakuri.lock` is held.
+2. On a fresh host, install Karakuri and create its `config.yaml` first. Restore
+   preserves the target machine's network addresses, ports, paths, and database
+   configuration.
+3. Run `karakuri backup restore ARCHIVE`. If the target database already has
+   users, pass `--replace`; Karakuri will first save a safety backup of the
+   existing installation beside the archive using the same passphrase.
+4. Start Karakuri. If the archive came from an older release, Karakuri upgrades
+   the database schema automatically on startup. Enrolled remote agents
+   reconnect without re-enrolling as long as the server answers at the same
+   address.
 
-The restore unpacks and checks the whole archive before changing anything,
-and a failure at any later step puts everything back. Nothing is deleted. The
-replaced database, each replaced directory, and the config file stay beside
-the originals with a `.pre-restore-<stamp>` suffix. The kept config holds the
-replaced encryption key, the only key its data opens with.
+Restore unpacks and verifies the complete archive before modifying anything on
+disk, and rolls back if any later step fails. Replaced files are kept alongside
+the restored ones with a `.pre-restore-<stamp>` suffix (including the replaced
+database, directories, and `config.yaml`, which holds the old encryption key for
+that old data).
 
-Karakuri refuses an archive from a newer release, so upgrade first.
-Development builds have no order, so their archives restore with a warning.
+Karakuri refuses archives created by a newer release, so upgrade the server
+before restoring. Archives from development builds carry no release ordering and
+restore with a warning.
 
 ### Moving between database engines
 
-The archive stores the database as rows, not as a database file, so an archive
-made on SQLite restores into PostgreSQL or MySQL and back. Point the target's
-config at the new database and restore. PostgreSQL loads in one transaction.
-MySQL commits schema changes as it goes, so on a failed load karakuri drops it
-and reloads the safety backup.
+Because backups store rows in an engine-independent format, you can restore a
+SQLite backup into PostgreSQL or MySQL, and vice versa. Configure `config.yaml`
+on the target host for the new database engine and run `karakuri backup restore`.
+PostgreSQL imports in a single transaction. Because MySQL commits schema changes
+as they run, a failed MySQL restore drops the partial database and reloads the
+safety backup.
 
-The local lock does not cover a PostgreSQL or MySQL server that karakuri uses
-on another machine. Stop that server too.
+The local lock file (`karakuri.lock`) does not guard a remote PostgreSQL or
+MySQL server accessed by another Karakuri instance. Make sure that instance is
+stopped before restoring.
 
-## Before an upgrade
+## Pre-upgrade backups
 
-With a passphrase stored for scheduled backups, a new release copies the
-installation into the backup directory before it changes the database, as an
-ordinary archive dated from the start and stamped with the release it replaces.
-It appears in the list beside the scheduled ones and counts toward their
-retention. Restore it to undo an upgrade; either release accepts it. See
+When a passphrase is saved for scheduled backups, a newly installed release
+writes a backup archive to the backup directory before running database
+migrations. The archive is stamped with the version being replaced, appears in
+the backup list alongside scheduled backups, and counts toward retention. You
+can restore it with either the old or new release to roll back an upgrade. See
 [Every upgrade, however it arrives](configuration.md#every-upgrade-however-it-arrives).
 
-## Schedule
+## Scheduled backups
 
-| Setting | Meaning |
+Configure automatic backups under **Settings > Backup**:
+
+| Setting | Description |
 | --- | --- |
-| Schedule | Cron in the server's time zone, `0 3 * * *` unless set. |
-| Directory | Absolute path, `<data>/backups` unless set. A directory on another disk survives this one failing. |
-| Keep | Archives kept, 1 to 365, 14 unless set. |
-| Passphrase | Stored sealed with the encryption key, so a scheduled backup needs nobody present. Required to turn the schedule on. |
+| Schedule | Cron expression in the server's time zone (default `0 3 * * *`). |
+| Directory | Absolute path where archives are stored (default `<data>/backups`). Storing backups on a separate disk or mount protects against local disk failure. |
+| Keep | Number of archives to retain, from 1 to 365 (default `14`). |
+| Passphrase | Sealed with `security.encryption_key` so scheduled backups can run unattended. Required to enable the schedule. |
 
-Saving creates the directory and writes a test file there, so an unwritable
-directory is refused at once. After each scheduled backup verifies, karakuri
-deletes the oldest of this installation's archives beyond the count. It leaves
-other installations' archives and other files in the directory alone, and a
-failed backup never removes one.
+Saving the schedule creates the backup directory if needed and writes a test
+file to verify permissions immediately. After each scheduled backup passes
+verification, Karakuri deletes the oldest archives belonging to this
+installation past the retention count. Archives from other hosts and unrelated
+files in the same directory are left alone, and a failed backup never triggers
+pruning.
 
-A server that was stopped at a scheduled time runs one backup two minutes
-after it starts. A server stopped during a backup marks that run failed and
-removes its partial file when it starts.
+If the server was offline during a scheduled backup window, it runs one catch-up
+backup two minutes after startup. If the server stopped mid-backup, the
+interrupted run is marked failed and its partial file is cleaned up on the next
+start.
 
-Backups run one at a time, and a second waits. Karakuri writes an archive as a
-hidden `.partial` file, renames it when complete, then reads it back and
-verifies it. An archive that does not verify is removed and the run fails.
+Backups run one at a time, and concurrent requests wait in line. Karakuri writes
+to a hidden `.partial` file, renames it on completion, and then reads the whole
+archive back to verify it. If verification fails, the archive is deleted and the
+run fails.
 
 ## Flows
 
-**Back up** (`backup-create`) writes an archive with the stored passphrase,
-in the schedule's directory or its own, waits for it, and outputs `archive`,
-`path`, `size`, `duration_ms`, `counts`, and `verified`. Without a stored
-passphrase it fails without retrying. A disk error may succeed on retry.
-Retention applies only to scheduled backups.
+**Back up** (`backup-create`) creates a verified archive using the stored
+schedule passphrase (into the schedule's directory or a custom one) and outputs
+`archive`, `path`, `size`, `duration_ms`, `counts`, and `verified`. If no
+passphrase is stored, the node fails without retrying. Transient disk errors can
+be retried. Retention pruning applies only to scheduled backups, not manual or
+flow-triggered ones.
 
-**Backup finished** (`backup-result`) starts a run when a backup from any
-trigger fails (the default), succeeds, or either. The payload has `status`,
-`trigger`, `archive`, `size`, `error`, `started_at`, and `finished_at`. Pair
-it with a notification node to hear about a failed night.
+**Backup finished** (`backup-result`) triggers when any backup fails (the
+default), succeeds, or either. Its payload contains `status`, `trigger`,
+`archive`, `size`, `error`, `started_at`, and `finished_at`. Wire it to a
+notification node to get alerted when a nightly backup fails.
 
 ## Permissions, REST, and MCP
 
 | Permission | Allows |
 | --- | --- |
-| `api:backups:read` | Listing archives and runs, and reading the schedule. |
-| `api:backups:write` | Creating, verifying, and deleting archives, and changing the schedule. |
-| `api:backups:download` | Downloading an archive. It is separate because an archive and its passphrase hand over every credential. Each download is logged with its user. |
+| `api:backups:read` | Listing archives, viewing run history, and reading schedule settings. |
+| `api:backups:write` | Creating, verifying, and deleting archives, and updating the schedule. |
+| `api:backups:download` | Downloading an archive. Kept separate because an archive plus its passphrase exposes all server credentials. Every download is logged with the acting user. |
 
-Administrators hold all three.
+Administrators have all three permissions by default.
 
 | Route | Permission |
 | --- | --- |
-| `GET /api/backups`, `GET /api/backups/runs`, `GET /api/backups/schedule` | read |
-| `POST /api/backups`, `POST /api/backups/{name}/verify`, `DELETE /api/backups/{name}`, `PUT /api/backups/schedule` | write |
-| `GET /api/backups/{name}/download` | download |
+| `GET /api/backups`, `GET /api/backups/runs`, `GET /api/backups/schedule` | `api:backups:read` |
+| `POST /api/backups`, `POST /api/backups/{name}/verify`, `DELETE /api/backups/{name}`, `PUT /api/backups/schedule` | `api:backups:write` |
+| `GET /api/backups/{name}/download` | `api:backups:download` |
 
-Routes take archive names only, and anything else is not found. MCP has
-`list_backups`, `get_backup_schedule`, `create_backup`, `verify_backup`,
-`delete_backup`, and `save_backup_schedule`. Restore has no remote interface.
+All `{name}` routes accept bare archive filenames only; any path separators or
+traversal return 404. Over MCP, Karakuri provides `list_backups`,
+`get_backup_schedule`, `create_backup`, `verify_backup`, `delete_backup`, and
+`save_backup_schedule`. Restoring is CLI-only and has no remote endpoint.

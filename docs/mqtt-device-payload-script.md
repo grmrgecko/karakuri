@@ -1,35 +1,33 @@
 # The payload script
 
-This script builds a device's command payload on the device, not on the dashboard. The server runs
-it once per press. Every row that presses the device sends the same thing, and a viewer who cannot
-write a script can still press it. The browser sends the interaction, and the server builds the
-bytes.
+An MQTT device's payload script translates a control interaction into the MQTT
+topic and payload to publish. Karakuri runs the script on the server each time
+a dashboard viewer, flow, or API caller commands the device. Defining command
+formatting on the device keeps every dashboard row consistent and lets viewers
+operate the device without having script-editing permissions.
 
 ## What it receives
 
-| | |
+| Variable | Value |
 | --- | --- |
-| `field` | The attribute of the device's control kind being set, such as `on`, `brightness`, `position`, or `mode`. These are the names the state script returns. |
-| `value` | The new value, already checked against the kind. A slider value outside its bounds never reaches the script. |
-| `on` | The direction, for an attribute that has two. Other attributes leave it unset instead of guessing. |
-| `previous` | What the device held before the press. |
+| `field` | Name of the control attribute being set (such as `on`, `brightness`, `position`, or `mode`), matching the keys in the [state script](mqtt-device-state-script.md#the-keys-the-control-reads). |
+| `value` | New value, already validated against the device's control kind and bounds. |
+| `on` | Boolean direction for two-state attributes; unset for other attributes. |
+| `previous` | Previous value stored on the device before this command. |
 
-A control with one value to set sends that value's key in `field`. A Toggle sends `on`; a Number,
-Dropdown, or Text sends `value`; a Lock sends `state`. The
-[state script](mqtt-device-state-script.md#the-keys-the-control-reads) lists the keys for every
-kind, and the payload script receives the same names.
+Single-value kinds send their primary key in `field`: Toggle sends `on`;
+Number, Dropdown, and Text send `value`; Lock sends `state`.
 
 ## What it returns
 
-Return an object naming the topic to send on and the payload to send.
+Return an object with `topic` and `payload`:
 
 ```javascript
 return { topic: "home/lamp/set", payload: on ? "ON" : "OFF" };
 ```
 
-The script names the topic, not a field on the device, because a device that takes more than one
-kind of command usually takes them on more than one topic. `field` tells them apart, so a light can
-take one attribute at a time.
+Because the script chooses the topic dynamically, a single device can publish
+different attributes to different topics by branching on `field`:
 
 ```javascript
 if (field === "brightness") {
@@ -38,11 +36,13 @@ if (field === "brightness") {
 return { topic: "home/lamp/set", payload: { state: on ? "ON" : "OFF" } };
 ```
 
-The server sends a string payload as written and encodes anything else as JSON. The second branch
-above sends `{"state":"ON"}`.
+String payloads are published verbatim; all other values (objects, numbers,
+booleans, arrays) are serialized as JSON. The second branch above publishes
+`{"state":"ON"}`.
 
-Brightness, cover position, fan percentage, and player volume arrive as percentages from 0 to 100,
-whatever the device counts in, so convert them here.
+`brightness`, cover `position`, fan `percentage`, and media player `volume`
+arrive as `0`–`100` percentages. Convert them to whatever range your hardware
+expects:
 
 ```javascript
 if (field === "brightness") {
@@ -53,32 +53,32 @@ if (field === "brightness") {
 }
 ```
 
-Return nothing to send nothing. The press succeeds with no error and no message, and the row shows
-nothing. An object with a payload but no topic does the same.
+Return `null` or `undefined` (or an object with no `topic`) to skip publishing
+without failing the command:
 
 ```javascript
-// This device has no "off": the remote only sends the on code.
+// This IR blaster only has a power-on code.
 if (!on) return null;
 return { topic: "cmnd/obk1F39F2A9/IRSend", payload: "Samsung 0x707 0x99 1" };
 ```
 
 ## QoS and retain
 
-The server publishes a command at the device's **Command QoS** and retains it when **Retain
-commands** is on. Both settings are under Delivery in the device editor. A retained command stays
-on the broker, so a device that was asleep or rebooting picks it up when it reconnects. A
-thermostat's set-point is the usual case.
+Commands publish using the device's **Command QoS** and **Retain commands**
+settings (under **Delivery** in the device editor). Retained commands stay on
+the broker so sleeping or rebooting devices receive them when they reconnect
+(common for thermostat setpoints).
 
-Return `qos` (0, 1, or 2) or `retain` (`true` or `false`) with the topic to change either for one
-message.
+Override either setting for a single message by returning `qos` (`0`, `1`, or
+`2`) or `retain` (`true` or `false`):
 
 ```javascript
 if (field === "target") return { topic: "hvac/set/target", payload: String(value), retain: true };
 return { topic: "hvac/set/" + field, payload: String(value), retain: false };
 ```
 
-Any other value for either fails the press. A retained command stays until something replaces it.
-To clear one, return an empty payload retained on the same topic.
+Invalid values for `qos` or `retain` fail the command. To clear a retained
+message on the broker, publish an empty string with `retain: true`:
 
 ```javascript
 return { topic: "hvac/set/target", payload: "", retain: true };
@@ -86,12 +86,12 @@ return { topic: "hvac/set/target", payload: "", retain: true };
 
 ## Buttons
 
-A Buttons device declares a list of actions, each with its own label and value, and the script
-reads the pressed action's value from `value`. One action draws as one button and several draw as a
-row, which is how Up, Stop, and Down share one dashboard row. An infrared blaster needs only the
-actions and one line of script.
+A Buttons device defines a list of actions with labels and values. When a user
+presses an action, its configured value arrives in `value`. One action renders
+as a single button; multiple actions render as a button row (such as Up, Stop,
+and Down). For an IR blaster:
 
-| | |
+| Label | Value |
 | --- | --- |
 | `On` | `Samsung 0x707 0x99 1` |
 | `Off` | `Samsung 0x707 0x98 1` |
@@ -100,22 +100,23 @@ actions and one line of script.
 return { topic: "cmnd/obk1F39F2A9/IRSend", payload: value };
 ```
 
-The device keeps no state. Infrared is one-way, so nothing knows whether the television is on.
+Buttons devices keep no state.
 
 ## Media players
 
-A Media player device sets `field` to one of these:
+For a Media player device, `field` is one of the following (only for features
+enabled in the device's options):
 
-- `state`: `playing`, `paused`, `idle` for stop, and `on` or `off` when the player has power
-  control.
-- `volume`, from 0 to 100.
-- `muted`.
-- `source`.
-- `position`, in seconds.
-- `command`, with `next` or `previous`.
+- `state`: `playing`, `paused`, `idle` (stop), or `on`/`off` (when power
+  control is enabled).
+- `volume`: `0`–`100`.
+- `muted`: boolean.
+- `source`: source name.
+- `position`: playback position in seconds.
+- `command`: `next` or `previous` (one-shot action; never stored in device
+  state and should not be returned by the state script).
 
-Only the features turned on in the device's options arrive. This script drives a Squeezebox-style
-bridge with one topic per action.
+Example for a Squeezebox-style bridge with per-action topics:
 
 ```javascript
 const base = "squeeze/kitchen/set/";
@@ -123,11 +124,10 @@ if (field === "state") return { topic: base + {playing: "play", paused: "pause",
 return { topic: base + field, payload: String(value) };
 ```
 
-`command` is a one-off press. The state script never sees it come back and should not return it.
-
 ## Testing it
 
-**Test** in the editor opens the change the script receives, as JSON you can edit:
+Click **Test** in the device editor to run the script against an editable JSON
+input:
 
 ```json
 {
@@ -138,21 +138,23 @@ return { topic: base + field, payload: String(value) };
 }
 ```
 
-Running shows what the script printed and what it would send, so use `console.log` to see inside
-it. The test publishes nothing. A script that sends nothing reports `{ "action": "none" }`, so you
-can tell it chose to send nothing and did not fail.
+Test runs show `console.log` output and the topic/payload that would be
+published without sending anything to the broker. If the script skips sending,
+the test reports `{ "action": "none" }`.
 
-## When it goes wrong
+## Error handling
 
-A script that does not compile, throws, runs out of time, or returns something that is not
-`{topic, payload}` fails the press with the script's error message. The server publishes nothing.
-Returning nothing is not a failure; see [What it returns](#what-it-returns).
+If a script fails to compile, throws an error, times out, or returns a value
+that is not a valid `{topic, payload}` object (other than `null`/`undefined`;
+see [What it returns](#what-it-returns)), the command fails with the script's
+error and nothing is published.
 
-## Notes
+## Runtime details
 
-The script is JavaScript, run on the server in the same sandbox a script node uses, with no
-network and no filesystem. It has 2 seconds per press unless the device's **Payload script limit**
-says otherwise (100 to 10000 ms). A press waits on the script.
-
-Leave this script empty for a device that only reports. Its dashboard rows then draw a reading
-instead of a control, and the server refuses commands to it instead of publishing them.
+- **Sandbox and timeout**: payload scripts run in the same JavaScript sandbox
+  as the script node, with no network or filesystem access. The default timeout
+  is 2000 ms, configurable per device via **Payload script limit** (100 to
+  10000 ms). The caller waits until the script completes.
+- **Read-only devices**: leave the payload script empty for devices that only
+  report telemetry. Dashboards display them as read-only values, and the server
+  rejects commands sent to them.

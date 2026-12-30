@@ -1,143 +1,143 @@
 # Frigate NVR
 
-A Frigate NVR connection talks to a Frigate server over Frigate's HTTP API and
-websocket. Frigate keeps doing the recording, detection, and storage.
-Karakuri shows its cameras on dashboards, starts flows on its detections, and
-switches its camera features. Nothing needs configuring on the Frigate side,
-and no MQTT broker is involved. Karakuri stores no video. It fetches every
-image, stream, and clip from Frigate when someone asks for it.
+A Frigate NVR connection talks directly to a Frigate server over its HTTP API
+and WebSocket, with no MQTT broker or Frigate-side changes needed. Frigate
+continues handling recording, detection, and storage while Karakuri displays
+cameras on dashboards, triggers flows on detections and reviews, and toggles
+camera switches. Karakuri never stores video; it relays images, streams, and
+clips from Frigate on demand.
 
 ## Connecting
 
-Add a connection of kind **Frigate NVR** under **Connections**:
+Add a connection of kind **Frigate NVR** under **Settings > Connections**:
 
-| Field | Meaning |
+| Field | Description |
 | --- | --- |
-| URL | Frigate's base address, such as `http://frigate.local:5000`. Port 5000 is Frigate's internal port and needs no login. Port 8971 needs one. |
-| Username, Password | A Frigate user, for a URL that needs a login. The password is stored encrypted and never shown again. |
-| Skip TLS verification | Accept any certificate, such as Frigate's self-signed one on port 8971. |
-| CA certificate | A PEM certificate to trust instead of the system's. |
+| URL | Base URL of your Frigate server, such as `http://frigate.local:5000`. Port `5000` is Frigate's internal unauthenticated port; port `8971` requires login. |
+| Username, Password | Frigate credentials when connecting to an authenticated URL. The password is stored encrypted and never displayed again. |
+| Skip TLS verification | Allow self-signed certificates, such as Frigate's default certificate on port `8971`. |
+| CA certificate | PEM certificate to trust instead of the system root bundle. |
 
-**Test** reports the version and cameras, such as `Frigate 0.18.2, 5 cameras:
-doorbell, house_back, house_front, kitchen, living_room`, or why it failed:
-`login refused`, `frigate requires a login`, or the network error.
+Clicking **Test** reports Frigate's version and camera names (for example,
+`Frigate 0.18.2, 5 cameras: doorbell, house_back, house_front, kitchen,
+living_room`), or the failure reason (`login refused`, `frigate requires a
+login`, or a network error).
 
-The connection stays open on Frigate's websocket. Every 15 seconds it reads
-Frigate's stats to learn which cameras are receiving frames, and shows a
-camera at 0 fps as unavailable. A camera added to Frigate's config appears at
-the next stats read. When Frigate restarts or the network drops, the
-connection goes to error and reconnects on its own, waiting 1 second and
-doubling up to a minute. With a login, the connection renews an expired
-session on the next request.
+The connection maintains an open WebSocket to Frigate and polls Frigate's stats
+every 15 seconds to track which cameras are receiving frames; any camera at 0
+fps is marked unavailable. Cameras added to Frigate's config appear on the next
+stats poll. If Frigate restarts or the network drops, the connection enters an
+error state and reconnects with exponential backoff from 1 second up to 60
+seconds. Authenticated sessions renew automatically when they expire.
 
 ## Cameras on dashboards
 
-The **Camera** widget takes **NVR camera (Frigate)** as its source. Pick the
-connection and a camera, choose a live stream or snapshots every few seconds,
-and optionally turn on **Draw boxes around tracked objects**. The widget asks
-for a live stream at a height that fits it, in steps of 180, 360, 480, 720,
-and 1080 pixels. All viewers of one camera at one step share a single stream
-from Frigate, so a wall of panels showing the doorbell costs Frigate one
-stream. That stream closes 10 seconds after its last viewer leaves.
+The **Camera** widget supports **NVR camera (Frigate)** as its source. Pick a
+connection and camera, choose a live MJPEG stream or periodic snapshots, and
+optionally enable **Draw boxes around tracked objects**. The widget requests a
+live stream scaled to fit its container in height steps of 180, 360, 480, 720,
+and 1080 pixels. Viewers watching the same camera with identical height, FPS,
+and bounding-box settings share one upstream stream from Frigate, which closes
+10 seconds after the last viewer leaves.
 
-The **NVR Events** widget lists recent events of one camera, or of every camera
-with **Every camera**, with label, zones, score, time, and a thumbnail. It
-refreshes when an event starts or ends. Tapping an event plays its clip.
+The **NVR Events** widget lists recent events for one camera or for all cameras
+(**Every camera**), showing label, zones, score, timestamp, and a thumbnail. It
+updates as events start and end, and tapping an event plays its clip.
 
-A dashboard viewer reaches exactly the cameras its widgets show. A camera
-widget grants that one camera's snapshots, stream, events, and event media. An
-event list on every camera grants every camera of that connection. A viewer
-asking for another camera gets 403. A camera receiving no frames answers 503,
-and the widget says so.
+Dashboard access stays scoped to the cameras placed on the dashboard. A Camera
+widget grants access to that camera's snapshots, stream, events, and event
+media; an NVR Events widget set to **Every camera** grants all cameras on that
+connection. Requests for unbound cameras return 403. A camera receiving no
+frames returns 503, which the widget displays as unavailable.
 
 ## Camera switches as devices
 
-**Settings, Devices, Add from Frigate** (or `discover_entities` and
-`add_entities` with the Frigate connection) lists each camera's `detect`,
-`record`, `snapshots`, and `motion` switches. Each switch added becomes a
-toggle device named after the camera and feature, such as `doorbell detect`,
-with object ID `doorbell/detect`. Turning it on or off sends the change to
-Frigate. The device's value changes when Frigate reports the new state. With
-auto import on the connection, every camera's switches are added without
-picking them; the Device auto import guide under **Help** covers it.
+Open **Settings > Devices > Add from Frigate** (or use `discover_entities` and
+`add_entities` over MCP) to list each camera's `detect`, `record`, `snapshots`,
+and `motion` switches. Each switch imports as a toggle device named
+`<camera> <feature>` (such as `doorbell detect`) with object ID
+`<camera>/<feature>`. Toggling it sends the change to Frigate and updates the
+device once Frigate confirms the new state. To add all camera switches
+automatically, enable auto import on the connection; see
+[Device auto import](device-auto-import.md).
 
-A switch device is offline while its camera receives no frames and unknown
-while the Frigate server is unreachable. A camera removed from Frigate's config
-marks its switches missing until the camera returns.
+A camera switch reports offline when its camera receives no frames, and unknown
+while Frigate is unreachable. If a camera is removed from Frigate's config, its
+switches are marked missing until it returns.
 
-Turning detection or recording off stops Frigate watching or recording that
-camera. Put such a switch on a dashboard only where that is wanted.
+Turning `detect` or `record` off stops Frigate from monitoring or recording that
+camera, so only expose those switches on dashboards where you want viewers to
+change them.
 
 ## Nodes
 
-Nodes are in the **NVR** folder.
+Frigate nodes are located in the **NVR** folder:
 
-**NVR Event** starts a run on a tracked object. It filters by:
+- **NVR Event** (`nvr-event`) triggers on tracked objects. Filters:
 
-| Field | Meaning |
-| --- | --- |
-| Cameras | Only these cameras. Empty is every camera. |
-| Labels | Only these objects, such as `person`, `car`, `dog`. |
-| Sub label contains | A recognised face or plate name, case-insensitive. |
-| Zones | Only objects in any of these zones. Start and update fire when the object enters one. End fires when it had been in one. |
-| Minimum score | Frigate's score from 0 to 1. |
-| Stages | `start` when Frigate begins tracking, `end` when it stops, `update` on every change. Frigate sends updates several times a second for a moving object, so most flows want start, end, or a zone filter. |
+  | Field | Description |
+  | --- | --- |
+  | Cameras | Comma-separated camera names (empty matches all cameras). |
+  | Labels | Object labels such as `person`, `car`, or `dog`. |
+  | Sub label contains | Case-insensitive match against a recognized face or license plate. |
+  | Zones | Matches objects in any listed zone (`start` and `update` fire when entering a zone; `end` fires if the object visited any listed zone). |
+  | Minimum score | Frigate confidence threshold from `0` to `1`. |
+  | Stages | `start` (tracking begins), `end` (tracking ends), or `update` (every change). Because Frigate emits multiple updates per second for moving objects, most flows filter on `start`, `end`, or specific zones. |
 
-The payload looks like this:
+  Example payload:
 
-```json
-{ "id": "1793910167.825535-bsyysr", "camera": "doorbell", "label": "person",
-  "sub_label": null, "zones": ["driveway"], "entered_zones": ["driveway"],
-  "score": 0.86, "stage": "start", "start_time": "2026-10-31T15:20:55Z",
-  "end_time": null, "has_clip": true, "has_snapshot": true,
-  "snapshot": "/api/connections/<id>/nvr/events/<event>/snapshot",
-  "thumbnail": "/api/connections/<id>/nvr/events/<event>/thumbnail",
-  "clip": "/api/connections/<id>/nvr/events/<event>/clip",
-  "connection_id": "<id>" }
-```
+  ```json
+  { "id": "1793910167.825535-bsyysr", "camera": "doorbell", "label": "person",
+    "sub_label": null, "zones": ["driveway"], "entered_zones": ["driveway"],
+    "score": 0.86, "stage": "start", "start_time": "2026-10-31T15:20:55Z",
+    "end_time": null, "has_clip": true, "has_snapshot": true,
+    "snapshot": "/api/connections/<id>/nvr/events/<event>/snapshot",
+    "thumbnail": "/api/connections/<id>/nvr/events/<event>/thumbnail",
+    "clip": "/api/connections/<id>/nvr/events/<event>/clip",
+    "connection_id": "<id>" }
+  ```
 
-`zones` lists where the object is now, or, at the end, every zone it entered.
-`entered_zones` lists the zones it entered with this message. The media paths
-go through karakuri's relay, and anyone allowed to read the camera can read
-them.
+  `zones` lists the object's current zones (or all zones it entered, on `end`),
+  and `entered_zones` lists zones newly entered on this event. Media URLs route
+  through Karakuri's authenticated relay.
 
-**NVR Review** starts a run on Frigate's review items, each an alert or a
-detection that groups activity worth looking at. It filters by camera,
-severity (`alert`, `detection`, or `any`), and stage. Its payload is `{id,
-camera, severity, objects, zones, stage, start_time, end_time}`.
+- **NVR Review** (`nvr-review`) triggers on Frigate review items (alerts and
+  detections). Filter by camera, severity (`alert`, `detection`, or `any`), and
+  stage. The payload is `{id, camera, severity, objects, zones, stage,
+  start_time, end_time, connection_id}`.
 
-**NVR Image** reads a camera's latest frame, scaled to a height and with boxes
-if asked, or an event's snapshot. After an NVR Event trigger, set **Event** to
-`{{ payload.id }}`. The **Bytes** output carries the JPEG with
-`meta.content_type`, ready for a notification attachment. The **Image** output
-is a typed image for an AI agent's Images input. A camera receiving no frames
-or an unknown event fails through the node's error handling and can be
-retried.
+- **NVR Image** (`nvr-image`) fetches a camera's latest frame (optionally scaled
+  by height and with bounding boxes) or a specific event's snapshot (set
+  **Event** to `{{ payload.id }}` after an NVR Event trigger). The **Bytes**
+  output emits the JPEG with `meta.content_type` set for notification
+  attachments; the **Image** output emits a typed `image` value for an AI
+  agent's **Images** socket. Unavailable cameras and unknown event IDs route to
+  the node's error branch and can be retried.
 
-Triggers fire only while connected. Karakuri does not replay events that
-happen while Frigate is unreachable.
+Triggers fire only while connected. Karakuri does not replay Frigate events that
+occurred during a disconnect.
 
 ## MCP
 
-- `list_nvr_cameras {connection_id}` lists cameras with zones, objects,
-  switches, and whether each receives frames.
+- `list_nvr_cameras {connection_id}` lists cameras with their zones, tracked
+  objects, switches, and active frame status.
 - `list_nvr_events {connection_id, cameras?, labels?, zones?, limit?}` lists
-  recent events, newest first, with relay paths.
+  recent events newest first, including relay media paths.
 - `get_nvr_snapshot {connection_id, camera, height?, bbox?}` returns the latest
   frame as an image.
-- `discover_entities` and `add_entities` add the camera switches as devices.
+- `discover_entities` and `add_entities` import camera switches as devices.
 
 ## Limits
 
 | Limit | Value |
 | --- | --- |
-| Snapshot | 5 MB, 10 seconds |
+| Snapshot | 5 MB, 10-second timeout |
 | Thumbnail | 1 MB |
 | Event list | 100 events |
-| Clip | Relayed for as long as the viewer's request lasts. Frigate builds the clip from its recordings and sends it whole. |
-| Live stream | 1 to 10 fps, default 5; one stream from Frigate per camera and height |
-| Stats read | Every 15 seconds |
-| Reconnect | 1 second, doubling to 60 |
+| Clip | Relayed for the duration of the viewer's request as Frigate builds and streams it |
+| Live stream | 1 to 10 fps (default 5); one upstream stream per unique `(camera, height, fps, bbox)` combination |
+| Stats poll | Every 15 seconds |
+| Reconnect backoff | 1 second, doubling up to 60 seconds |
 
-Karakuri does not record, detect, transcode, or keep video, and does not serve
-WebRTC or the go2rtc restream. Frigate keeps those.
+Karakuri does not record, detect, transcode, or archive video, and does not proxy
+WebRTC or go2rtc restreams.

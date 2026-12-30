@@ -1,38 +1,36 @@
 # Agent nodes
 
-Agent nodes run with the operating-system permissions of the agent process. The
-server namespaces each type as `agent.<agent id>.<type>`. An operator can remove a
-type from an agent with its `disable` setting, and the agent then never advertises
-that type to the server.
+Remote agents let your flows run commands, manage files and services, probe
+networks, and automate desktop applications on other computers. Agent nodes
+always run with the operating-system privileges of the agent process, with no
+sandbox. Each agent registers its node types under `agent.<agent id>.<type>`.
+To hide a node type from the server, add it to `disable` in `agent.yaml`.
 
 ## Installing an agent
 
 ### Downloading the agent
 
-Download the agent from
-[GitHub releases](https://github.com/grmrgecko/karakuri/releases), using the same
-release as your server. Each release has one agent archive per platform, named
-`karakuri-agent-<version>.<os>-<arch>`:
+Download the `karakuri-agent` archive matching your server release and host
+platform from [GitHub releases](https://github.com/grmrgecko/karakuri/releases).
+Archives are named `karakuri-agent-<version>.<os>-<arch>`:
 
 | Host | Archive |
 | --- | --- |
-| Linux | `linux-amd64`, `linux-arm64`, or `linux-armv7` (32-bit ARM, such as older Raspberry Pi systems) |
+| Linux | `linux-amd64`, `linux-arm64`, or `linux-armv7` (32-bit ARM, such as older Raspberry Pi boards) |
 | macOS | `darwin-arm64` (Apple silicon) or `darwin-amd64` (Intel) |
-| Windows | `windows-amd64` or `windows-arm64`, as a `.zip` |
+| Windows | `windows-amd64` or `windows-arm64` (`.zip`) |
 | FreeBSD | `freebsd-amd64` or `freebsd-arm64` |
 
-Every archive except Windows is a `.tar.gz`. It holds the `karakuri-agent` binary
-and nothing else to install.
+Every non-Windows archive is a `.tar.gz` containing only the `karakuri-agent`
+binary.
 
 ### Installing for your user
 
-Install the agent as the user it should act as, into your own binary directory,
-and run its service as that user. This is the recommended install: the agent can
-reach your desktop session, and it can update itself, which needs the service's
-account to own the binary.
+For most machines, install and run the agent under your own user account. A
+user-level install can access your desktop session directly and owns its own
+binary so automatic updates work.
 
-On Linux and FreeBSD, unpack the archive into `~/.local/bin`, which most
-distributions put on the `PATH` once it exists:
+On Linux and FreeBSD, unpack the binary into `~/.local/bin`:
 
 ```sh
 mkdir -p ~/.local/bin
@@ -40,103 +38,112 @@ tar xzf karakuri-agent-<version>.linux-amd64.tar.gz
 install karakuri-agent-<version>.linux-amd64/karakuri-agent ~/.local/bin/
 ```
 
-If `karakuri-agent` is not found afterwards, add `~/.local/bin` to the `PATH` in
-your shell profile and open a new terminal. On macOS use the same directory and
-add it to the `PATH` in `~/.zprofile`. macOS builds are not signed, so a binary
-unpacked from a browser download will not start until you clear its quarantine
-flag:
+If `karakuri-agent` is not on your `PATH`, add `~/.local/bin` to your shell
+profile (on macOS, `~/.zprofile`) and open a new terminal. If you downloaded an
+unsigned macOS build from a browser and macOS blocks it, clear the quarantine
+attribute:
 
 ```sh
 xattr -dr com.apple.quarantine karakuri-agent-<version>.darwin-arm64
 ```
 
-On Windows, extract the `.zip` into `%LOCALAPPDATA%\Programs\karakuri-agent` and
-run `karakuri-agent.exe` from there, or add that folder to your user `PATH`.
+On Windows, extract the `.zip` into `%LOCALAPPDATA%\Programs\karakuri-agent`
+and either run `karakuri-agent.exe` from there or add that folder to your user
+`PATH`.
 
-Then mint a join token in **Settings > Agents** and run the command it shows, as
-yourself, without `sudo`. It enrolls the agent and registers a service for your
-account in one step:
+Next, mint a join token under **Settings > Agents** and run the enroll command
+as yourself (without `sudo`) to enroll and install the user service in one
+step:
 
 ```sh
 karakuri-agent enroll --server karakuri.example:9443 --token <join token> --service
 ```
 
-The service is a `systemd --user` unit on Linux, a launchd LaunchAgent on macOS,
-and a scheduled task that starts at logon on Windows. On Linux a user service stops
-when you log out, so run `sudo loginctl enable-linger <user>` once if the agent
-should keep running while nobody is logged in.
+This creates a `systemd --user` unit on Linux, a launchd LaunchAgent on macOS,
+or a logon scheduled task on Windows. On Linux, user services stop on logout
+unless lingering is enabled; run `sudo loginctl enable-linger <user>` once if
+the agent should stay online while logged out.
 
-Without `--service`, run `karakuri-agent run` to try the agent in the foreground,
-and `karakuri-agent service install` and `karakuri-agent service start` to register
-it later. The service command also takes `stop`, `restart`, `status`, and
-`uninstall`. `--scope=user` and `--scope=system` override which service manager it
-uses.
+If you omit `--service`, you can test in the foreground with
+`karakuri-agent run` and register the service later with
+`karakuri-agent service install` and `karakuri-agent service start`.
+`karakuri-agent service` also supports `stop`, `restart`, `status`, and
+`uninstall`, plus `--scope=user` and `--scope=system`.
 
-To run the agent in Docker instead, see [Running in a container](#running-in-a-container).
+To run inside Docker instead, see
+[Running in a container](#running-in-a-container).
 
 ### Installing as root
 
-Install as root only for a headless host, or when the agent must reach things your
-user account cannot. A root agent runs every command and script as root. Its
-desktop and GUI nodes still act in whichever user is signed in at the desktop,
-through a helper it starts as that user, so anyone who can build flows with the
-agent controls that person's desktop as well as the machine. On Windows the
-equivalent is a system service, whose desktop nodes act as the console user.
+Install as root (or as a Windows system service) only on headless servers or
+when flows require administrative access. A root agent executes commands and
+scripts as root. Its desktop and GUI nodes still act inside the active desktop
+user's session via a per-user helper, meaning anyone allowed to use that agent
+in flows can control both the machine and the logged-in desktop.
 
-Put the binary in `/usr/local/bin`, and enroll and install the service with `sudo`
-too, so the identity and the service both belong to root:
+Place the binary in `/usr/local/bin` and run enrollment with `sudo` so the
+identity and service both belong to root:
 
 ```sh
 sudo install karakuri-agent-<version>.linux-amd64/karakuri-agent /usr/local/bin/
 sudo karakuri-agent enroll --server karakuri.example:9443 --token <join token> --service
 ```
 
-The service is a system unit or launchd daemon. Manage it with `sudo`, as in
-`sudo karakuri-agent service restart`. On Windows, run the enroll command from an
-administrator prompt to get a system service.
+Manage the system unit or launchd daemon with `sudo` (for example,
+`sudo karakuri-agent service restart`). On Windows, run the enroll command from
+an elevated Administrator prompt to register a system service.
 
 ### Updating
 
-An agent running as a service checks GitHub releases once a day and installs a
-newer one on its own: it downloads its archive, checks it against the release's
-checksums, makes sure the new binary runs, swaps it in, and restarts through its
-service manager. If the new version fails to stay up through three starts, the
-previous binary is put back. The account the service runs as must be able to write
-the binary, so a user install updates itself, a root install updates as root, and an
-agent installed by root but run as a user logs that it cannot update. Turn it off
-with `auto_update: false` in `agent.yaml`.
+An agent running as a service checks GitHub releases daily, downloads any newer
+archive for its platform, verifies checksums, confirms the new binary starts,
+swaps it in, and restarts via its service manager. If the new binary fails to
+stay up across three starts, the agent rolls back to the previous binary.
+Because the service user must have write permission to the binary, automatic
+updates work for matching user or root installs and log a permission error if a
+user service runs a root-owned binary. Set `auto_update: false` in `agent.yaml`
+to disable automatic updates.
 
-`karakuri-agent update` checks and installs now, then asks you to restart the
-service, and `karakuri-agent update --check` only reports whether a newer release
-exists. An agent in a container never updates itself; pull a newer image instead.
+Manual commands:
 
-### Who can use an agent
+- `karakuri-agent update`: download and install the latest release now (then
+  restart the service).
+- `karakuri-agent update --check`: check for a newer release without
+  installing.
 
-The user who minted the enrollment token owns the agent. Other users do not see
-it, and its nodes are missing from their palette, until the owner shares it from
-**Share** on its card. A `use` share lets someone run the agent's nodes in their
-flows; `edit` also lets them rename, describe, enable, and disable it; `admin`
-also lets them share, revoke, and delete it. Holders of `api:agents:manage` reach
-every agent. A flow deployed by someone who later loses access to the agent stops
-running its nodes. Enrollment tokens are listed only to whoever minted them.
+Containerized agents do not self-update; pull a newer image instead.
+
+### Access control and sharing
+
+The user who minted the enrollment token owns the agent. Other users cannot see
+the agent or its nodes until the owner shares it via **Share** on its card:
+
+- `use`: run the agent's nodes in flows.
+- `edit`: also rename, describe, enable, and disable the agent.
+- `admin`: also share, revoke, and delete the agent.
+
+Users with `api:agents:manage` have admin access to all agents. If a user loses
+access to an agent, flows they deployed stop executing nodes on that agent.
+Pending enrollment tokens are visible only to the user who created them.
 
 ### Agent settings
 
-The agent reads `agent.yaml` from the `etc/` directory beside its binary, then
-`~/.config/karakuri/`, then `/etc/karakuri/`. Keys are the agent's flags with
-dashes written as underscores, and a flag on the command line overrides the file.
+`karakuri-agent` reads `agent.yaml` from the first path that exists: `etc/`
+next to the binary, `~/.config/karakuri/`, or `/etc/karakuri/`. YAML keys match
+CLI flag names with underscores in place of hyphens, and CLI flags override the
+file:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| dir | follows the config file | Directory holding the agent's key, certificate, and identity. |
-| server | unset | Server to dial, `host:port`. Required to enroll; overrides the enrolled address when running. |
-| timeout | 60 | Default time limit for one node execution (seconds). |
-| max_output | 262144 | Cap on one file, clipboard, or log-line read (bytes). |
-| disable | unset | Node types this agent must not offer, as a list. A name that matches no node type stops the agent. |
-| log_level | info | `debug`, `info`, `warn`, or `error`. |
-| log_format | json | `json`, or `console` for human-readable output. |
-| auto_update | true | Install newer releases automatically when running as a service. |
-| update_prerelease | false | Also update to releases marked as pre-releases. |
+| `dir` | Derived from config location | Directory storing the agent's private key, certificate, and identity. |
+| `server` | unset | Server `host:port` to connect to (required for enroll; overrides enrolled address on run). |
+| `timeout` | `60` | Default per-node execution timeout in seconds. |
+| `max_output` | `262144` | Byte cap for file, clipboard, and log-line reads (256 KiB). |
+| `disable` | unset | List of node type IDs to omit from this agent. An unknown type name prevents startup. |
+| `log_level` | `info` | `debug`, `info`, `warn`, or `error`. |
+| `log_format` | `json` | `json` or `console`. |
+| `auto_update` | `true` | Automatically install newer releases when running as a service. |
+| `update_prerelease` | `false` | Include pre-release versions during updates. |
 
 ```yaml
 server: karakuri.example:9443
@@ -145,53 +152,43 @@ disable:
   - clipboard-write
 ```
 
-The identity lives with the configuration file that names it:
-`/etc/karakuri/agent.yaml` keeps it in `/var/lib/karakuri/agent`, an
-`etc/agent.yaml` beside the binary keeps it in `var/agent` there, and a file
-anywhere else keeps it in an `agent` directory beside the file. With no
-configuration file it goes in `~/.config/karakuri/agent`. A service records the
-directory and server address when it is installed.
+When `dir` is unset, identity files are stored under `/var/lib/karakuri/agent`
+(for `/etc/karakuri/agent.yaml`), `var/agent` beside the binary (for
+`etc/agent.yaml`), `agent` beside a custom config file, or
+`~/.config/karakuri/agent` when no config file is present. Installing a service
+records the active `dir` and `server`.
 
-The agent has no sandbox. Its nodes can read and change whatever the account it
-runs as can, so pick that account deliberately. To confine an agent to `/srv`, run
-it as a user who can only write there. To give two people on one machine their own
-nodes, run one agent as each of them.
+Because agents are unsandboxed, pick the OS account deliberately. To restrict
+an agent to `/srv`, run it under an account that can write only to `/srv`. To
+give multiple users separate desktop nodes on one host, run a user agent for
+each user.
 
-## Enrollment and renewal
+## Enrollment and certificate renewal
 
-Enrollment refuses a directory that contains `agent.json`. A directory without that
-file can hold files from a failed attempt, and retrying generates and overwrites the
-local key. The server uses up the join token as soon as it accepts it, so a failed
-or interrupted enrollment can need a new token even though the host has no complete
-identity.
+Enrollment refuses any `dir` that already contains `agent.json`. Partial files
+from a failed attempt are overwritten on retry, but join tokens are single-use
+and consumed as soon as the server validates them, so an interrupted enrollment
+may require minting a fresh token.
 
-The agent checks for renewal at startup and every six hours. A failed check retries
-at the next interval, so an unreachable server or a failed disk write can still let
-a certificate expire. Renewal keeps the private key, and a failed renewal leaves the
-previous certificate working. The agent uses the new certificate on its next
-connection. The server closes a live session when its certificate expires, and the
-agent reconnects with the renewed one.
+The agent checks for certificate renewal on startup and every six hours,
+keeping its private key and previous certificate intact if a check fails. After
+renewal, the new certificate takes effect on the next connection; when a
+session's certificate expires, the server closes it so the agent reconnects
+with the renewed certificate.
 
-When the server rotates its agent CA, an agent picks up a certificate from the new
-root on its next renewal check, and a later check repairs a failed one. A host that
-has not connected with a certificate from the new root before the old root's last
-30 days must re-enroll.
+During an agent CA rollover (triggered automatically or early via **Rotate CA**
+under **Settings > Agents**), connected agents pick up certificates signed by
+the new CA on their next renewal check. Any agent that stays offline until the
+old CA's final 30 days must re-enroll.
 
-**Settings > Agents** shows when the agent CA and its successor expire, and
-whether a rollover is in progress. **Rotate CA** starts a rollover early. Press it
-if the CA key may have been exposed. Connected agents move to the new CA as they
-renew.
-
-A backup carries the agent CA and the server's identity, and a restore keeps them.
-Enrolled agents reconnect to the restored server without enrolling again, on the
-same machine or a new one. A new machine must answer at the address the agents
-enrolled against.
+Server backups include the agent CA and server identity, so enrolled agents
+reconnect automatically after a restore as long as the restored server is
+reachable at the same address.
 
 ## Running in a container
 
-The `grmrgecko/karakuri-agent` image runs an agent in a container, on amd64
-or arm64. Mint a join token in **Settings > Agents**, then start it with the
-server's agent address and the token:
+The `grmrgecko/karakuri-agent` image supports `amd64` and `arm64`. Mint a join
+token under **Settings > Agents** and run:
 
 ```sh
 docker run -d --name karakuri-agent \
@@ -201,20 +198,17 @@ docker run -d --name karakuri-agent \
   grmrgecko/karakuri-agent
 ```
 
-The first start enrolls and stores the identity on the volume. Later starts,
-including a new container on the same volume, reconnect as the same agent and
-ignore the token. Without the volume, a recreated container has no identity and
-needs a new token. `KARAKURI_AGENT_NAME` sets the agent's name, which is the
-container's hostname otherwise.
+The first startup enrolls and writes identity files to `/var/lib/karakuri`;
+subsequent starts (including recreated containers on the same volume) reconnect
+automatically and ignore `KARAKURI_JOIN_TOKEN`. Set `KARAKURI_AGENT_NAME` to
+override the default container hostname.
 
-The agent's nodes act on the container, not on the machine running it. Commands
-and scripts run as the container's `karakuri` account and see its filesystem,
-processes, and network, plus whatever you mount or publish into it. Desktop and GUI
-nodes have no screen or session to reach, and fail with that error when a flow runs
-them. To keep them out of the palette, mount an `agent.yaml` over
-`/etc/karakuri/agent.yaml` that lists them under `disable`, keeping the image's
-`dir: /var/lib/karakuri/agent` line. For tools the image lacks, build your own on
-top of it:
+Nodes run inside the container as its `karakuri` user and see only the
+container's filesystem, processes, network, and mounted volumes. Desktop and
+GUI nodes fail with a missing-session error inside a container; to hide them
+from the palette, mount a custom `/etc/karakuri/agent.yaml` listing them under
+`disable` while keeping `dir: /var/lib/karakuri/agent`. To add extra CLI tools,
+extend the image:
 
 ```dockerfile
 FROM grmrgecko/karakuri-agent
@@ -225,448 +219,298 @@ USER karakuri
 
 ## Execution and files
 
-Script receives the message as JSON on stdin and in the `PAYLOAD`, `TOPIC`, `META`,
-`VARS`, and `INPUT` environment variables. A variable longer than 32,000 bytes is
-left unset and written to a file in the script's temporary directory instead, with
-`PAYLOAD_FILE`, `META_FILE`, and so on holding the path. Linux refuses to start a
-program when one environment string passes 128 KiB, and Windows caps a variable at
-32,767 characters, so a large payload would otherwise stop the script from starting.
+### Commands and scripts
 
-Script picks its interpreter from the first line's shebang. A full path
-(`#!/usr/bin/env python3`, `#!C:\Python311\python.exe`) runs that program, and a
-bare name (`#!python3`, `#!node`, `#!powershell`) is found on the `PATH` of the
-account the agent runs as, trying each `PATHEXT` extension on Windows. If the agent
-cannot find an interpreter, add it to that account's `PATH` or name it by full
-path. PowerShell and `cmd`
-get the arguments and file extension they need (`-File` with a `.ps1` file, `/c`
-with a `.bat` file) whether the shebang names them bare, with `.exe`, by full path,
-or in another letter case, as in `#!C:\Windows\System32\cmd.exe`.
+The agent **Script** node passes the incoming message as JSON on stdin and in
+`PAYLOAD`, `TOPIC`, `META`, `VARS`, and `INPUT` environment variables. To stay
+under OS environment limits (128 KiB per entry on Linux, 32,767 characters on
+Windows), any variable longer than 32,000 bytes is omitted from the environment
+and written to a temporary file whose path is exposed in `PAYLOAD_FILE`,
+`META_FILE`, etc.
 
-Run Command passes each argument to the program as written after `{{ }}` rendering,
-including leading and trailing whitespace, so a lone space is a valid argument. Open
-Application passes its arguments the same way, and Command and Script pass each
-environment value the same way.
+**Script** chooses its interpreter from the first-line shebang: either an
+explicit path (`#!/usr/bin/env python3`, `#!C:\Python311\python.exe`) or a bare
+executable name (`#!python3`, `#!node`, `#!powershell`) resolved via the
+agent account's `PATH` (and `PATHEXT` on Windows). PowerShell and `cmd`
+automatically receive `-File` (`.ps1`) or `/c` (`.bat`) regardless of path or
+casing.
 
-Command and Script never retry automatically, because repeating a program can
-repeat its side effects. By default they return stdout and stderr, up to 32 MiB
-each. Each stream can instead use `file` mode with its output path, or `discard`
-mode. A file-only stream writes straight to the file without the return limit, and
-a discarded stream writes nothing. In return mode, `stdout_path` and `stderr_path`
-also mirror the streams to files on the agent host, and the 32 MiB return limit
-still applies. The agent buffers returned output on disk while the process runs, so
-a large stream does not have to fit in memory.
+**Run Command** and **Open Application** pass arguments verbatim after `{{ }}`
+rendering, preserving leading and trailing spaces (same for environment values
+on Command and Script).
 
-Canceling either node terminates its process tree. `termination_grace` (Termination
-grace) defaults to `0s`, which forces termination immediately. Set a duration such
-as `500ms` or `5s`, up to `1m`, to allow cleanup on Unix. The process and its
-descendants receive SIGTERM, and anything still running when the grace expires
-receives SIGKILL. Cleanup still reaches descendants when the parent exits first,
-including with file-only and discarded output, and descendants that started their
-own session with `setsid`. It does not reach a process that was already orphaned to
-init before cancellation. Exited descendants that nobody has reaped can use up the
-full grace period. Normal completion does not wait for grace.
+Command and Script never retry automatically. By default, stdout and stderr are
+buffered to disk while running and returned up to 32 MiB each (`stdout_path`
+and `stderr_path` can mirror streams to files in return mode). Switching a
+stream to `file` mode writes directly to disk with no 32 MiB cap, and `discard`
+drops the stream completely. Watch disk space when mirroring or buffering large
+outputs.
 
-Cancellation and timeout stay failures even if the process exits zero, or with an
-accepted code, during cleanup. An invalid grace fails before launch and before any
-output file changes. Windows has no general cooperative shutdown signal for service
-agents, so a positive grace fails before launch there. Use `0s` on Windows. There,
-cancellation terminates every descendant, including ones whose parent already
-exited. If cleanup fails on any platform, the node's error says so and warns that
-descendants may still be running. Processes left behind by a command that completes
-normally keep running on every platform. A leftover process that keeps a mirrored
-stream or standard input open holds the node for up to five seconds after a zero
-exit, and the node then succeeds with the output written by then.
+Canceling Command or Script kills its process tree:
 
-Accepted exit codes are a nonempty JSON integer list, `[0]` by default. An explicit
-list overrides Run Command's Ignore the exit code setting. Launch failures,
-cancellation, and timeouts still fail. The property result destination stores
-decoded stdout at a path under `payload` or `meta`, such as `meta.command_result`,
-and keeps the rest of the input. Existing parent values on that path must be
-objects. File-only or discarded stdout leaves the payload alone and skips decoding.
-Metadata keeps the exit code, returned stderr, and configured paths.
+- `termination_grace` defaults to `0s` (immediate kill). On Unix, set a
+  duration up to `1m` (such as `500ms` or `5s`) to send `SIGTERM` to the
+  process and its descendants (including processes that called `setsid` or whose
+  parent exited) before escalating to `SIGKILL` after the grace window. Already
+  orphaned processes under init cannot be tracked, and unreaped zombie children
+  can consume the full grace window.
+- On Windows, positive `termination_grace` values are rejected before launch;
+  use `0s`, which terminates the entire job tree immediately.
+- Cancellation and timeout remain failures even if the process exits with code
+  0 during cleanup. Normal completion does not wait for grace, and background
+  processes left behind after normal exit keep running (if a child keeps stdout
+  or stdin open after a zero exit, the node waits up to 5 seconds before
+  returning captured output).
 
-The 32 MiB limit applies only to returned streams. The on-disk buffer and file
-mirrors have no size limit, so watch disk space on the agent host. Every node
-execution has an overall deadline: its own timeout, or the default its timeout field
-declares when the configuration omits one, or the agent's default of 60 seconds,
-plus ten seconds for cleanup. Command and Script add their termination grace, and
-Service Control adds its confirmation timeout. When a run is canceled, the node
-stops waiting immediately while process cleanup continues for its grace. The agent
-abandons a node stuck in an operating-system call it cannot interrupt at the
-deadline instead of stopping it. Triggers run for the life of their subscription and
-have no execution deadline.
+Accepted exit codes take a non-empty JSON integer array (default `[0]`),
+overriding Run Command's **Ignore the exit code** flag. Launch errors,
+timeouts, and cancellations always fail. Setting a result destination writes
+decoded stdout into a `payload` or `meta` path (parent values must be objects)
+while preserving the rest of the message; `file` and `discard` modes skip
+decoding and leave `payload` untouched.
 
-Write File in replace mode, and Copy or Move with overwrite enabled, write a
-complete staging file next to the target and then swap it into place. If the swap
-fails, the agent restores the previous target, and a failed restore reports both
-errors. A crash or power loss mid-replacement can still leave the target in an
-intermediate state. Append and delete act on the file directly. Write File also has
-a create-only mode, which fails if anything already exists at the path and never
-overwrites. Create-only needs a filesystem with hard links and fails on any other.
+Every execution node has an overall deadline equal to its timeout (or the
+agent's 60-second default) plus 10 seconds for cleanup (Command/Script add
+`termination_grace`, Service Control adds confirmation timeout). If a node
+blocks inside an uninterruptible OS call past its deadline, the agent abandons
+waiting for it. Triggers have no execution deadline.
 
-Copy and Move compare source and destination with symlinked directories resolved,
-so they refuse a path that reaches the source through a link just as they refuse the
-source itself. Copy refuses FIFOs, sockets, and device files, which have no content
-to read to an end.
+### Files
 
-Write File refuses to replace a directory, so a file name that renders empty cannot
-replace its parent directory and delete what was in it. It also refuses to replace a
-FIFO, socket, or device file, because the replacement would turn it into a regular
-file. Append mode writes into one. Delete mode removes files and links only and
-refuses any directory, empty or not. In replace mode Write File follows a symlinked
-path, replacing the file the link names and keeping the link. A link whose target
-is missing is replaced by the file. The agent removes staging and backup files even
-when a copied directory is read-only.
-
-List Files and a recursive Watch Files descend into a directory named through a
-symlink and report paths under the name the node was given. They do not follow
-symlinks inside the tree, including one a watched tree gains after the watch starts.
-
-Replacement keeps existing permissions by default. Disabling `preserve_permissions`
-sets mode 0644, as for a new file. On Unix a preserving replacement also keeps the
-file's owner and group. Only a root agent can keep another account's ownership. Any
-other agent keeps the group when it belongs to that group, and otherwise the
-replacement is owned by the agent. Copy and Move give each copied file its source's
-permission bits regardless of the agent's umask, and the copy belongs to the agent's
-account.
-
-`expected_sha256` requires an existing regular file with the given 64-digit digest.
-The agent checks before staging and again just before the swap, and rejects
-symlinks. This catches stale content but is not an atomic compare-and-swap. Another
-process that changes the file after the final check can still race the replacement.
-
-Read File, Command, Script, and HTTP request return an empty array when text read as
-lines has no lines, as the server's Read File does.
-
-File Details reports existence, type, size, modification time, mode, and
-permissions. SHA-256 is optional because calculating it reads the whole file.
+- **Write File** (replace mode) and **Copy / Move** (with overwrite) write a
+  staging file beside the target and swap it in, restoring the previous target
+  if the swap fails (a power loss mid-swap can still leave an intermediate
+  state). Replace mode follows symlinks to replace their target while keeping
+  the symlink (broken symlinks are replaced by the file), and refuses to
+  replace directories, FIFOs, sockets, or device nodes.
+- **Create-only** mode fails if anything exists at the destination (requires
+  hard-link support on the filesystem). **Append** writes directly to the
+  target (including FIFOs). **Delete** removes regular files and symlinks only
+  and refuses directories.
+- **Copy** and **Move** resolve symlinked parent directories when checking
+  whether source and destination match, and Copy refuses FIFOs, sockets, and
+  device nodes.
+- **Permissions and ownership**: replace mode preserves file permissions by
+  default (disabling `preserve_permissions` uses `0644`). On Unix, root agents
+  also preserve owner/group, while non-root agents preserve group if they
+  belong to it. Copy and Move copy source permission bits regardless of umask
+  under the agent's account.
+- **Optimistic concurrency (`expected_sha256`)**: requires an existing regular
+  file (not a symlink) matching the 64-character hex digest, verified before
+  staging and again before swapping. This catches stale reads but is not an
+  atomic compare-and-swap against a concurrent writer.
+- **List Files** and recursive **Watch Files** follow a top-level directory
+  symlink (reporting paths under the configured name) without following
+  symlinks inside the tree.
+- **Read File**, **Command**, **Script**, and **HTTP request** return an empty
+  array `[]` when reading lines from empty text.
+- **File Details** reports existence, type, size, modification time, mode, and
+  permissions; SHA-256 is optional because it hashes the entire file.
 
 ## Triggers
 
-Tail Log follows truncation and rename-based rotation. It saves a checkpoint on the
-server with the file's identity, path, last complete-line position, and last
-activity, so it resumes where it left off after an agent or server restart. It saves
-every 15 seconds by default, and inactive records expire after 14 days. A crash can
-therefore replay up to one interval, and Tail Log reads an incomplete last line
-again after a restart. It reads a file from its beginning when the file was replaced
-while the agent was offline, or did not exist when the trigger was armed. An
-oversized line emits a prefix capped at the agent's `max_output` limit and discards
-the rest through the next newline, even when that line was not complete at the time
-of clipping.
-
-A file that was truncated or rewritten in place is read again from its beginning,
-even when it has grown past the old position since the last poll. Tail Log detects
-this even when the rewrite happened while the agent was stopped. On rotation it keeps
-reading the old file until nothing is left, reports the old file's unterminated last
-line, and then reads the replacement. Lines a writer appends to the old file after
-that are lost, as are old-file lines left unread when the agent restarts during that
-drain. `max_lines_per_poll`, 1,000 by default, bounds each poll across both files.
-
-Watch Processes compares process identity on each poll and can emit start and stop
-events. PID and creation time form the identity, so a reused PID counts as a new
-process.
-
-Agent Connection is a server-side trigger. It emits authenticated connect and
-disconnect events with the agent id, name, state, and timestamp, and can filter by
-exact id or name.
+- **Tail Log** handles both truncation and rename-based log rotation, saving a
+  server-side checkpoint (file identity, path, last complete-line offset, and
+  timestamp) every 15 seconds (inactive checkpoints expire after 14 days).
+  After an agent or server restart, it resumes from the checkpoint (at most one
+  checkpoint interval can replay, and an incomplete trailing line is re-read).
+  If a file is replaced while offline or created after arming, it reads from
+  byte 0. In-place truncation or rewrite is detected even if the file grew past
+  the old offset while stopped. During rename rotation, Tail Log drains the old
+  file (emitting any unterminated last line) before switching to the new file;
+  lines appended later to the old file (or remaining when restarting mid-drain)
+  are not read. Oversized lines emit a prefix truncated at `max_output` and
+  skip through the next newline. `max_lines_per_poll` (default `1000`) bounds
+  each poll.
+- **Watch Processes** emits process start and stop events using `(PID, creation
+  time)` as identity so reused PIDs count as new processes.
+- **Agent Connection** is a server-side trigger emitting connect and disconnect
+  events with `agent_id`, `name`, `state`, and timestamp, optionally filtered
+  by exact ID or name.
 
 ## System and network
 
-Network Probe checks a TCP address or HTTP URL from the agent's network view. An
-unreachable target normally emits `reachable: false` and `healthy: false`. HTTP
-probes support GET and HEAD, headers, expected status codes or inclusive ranges such
-as `200-299,304`, and a redirect policy. An optional case-sensitive `body_contains`
-requires GET and a complete response within the agent's `max_output` limit. An
-unexpected status or body reports `reachable: true` and `healthy: false`. With no
-expected statuses or `body_contains` set, any response counts as healthy, an HTTP 500 included.
-Enabling `fail_if_unreachable` also fails unmet health assertions. Invalid settings,
-incomplete body reads, and parent cancellation always fail.
-
-HTTP request is an execution node in each agent's System palette. It sends GET,
-HEAD, OPTIONS, POST, PUT, PATCH, or DELETE from the agent's network. URL and header
-values accept interpolation. `body_property` selects message bytes, text, or JSON,
-and an empty value sends no body. Body format defaults to text for strings and JSON
-for objects and arrays. Select Binary to decode base64 binary message payloads into
-request bytes. JSON format also serializes scalar values. For these explicit formats
-the content type defaults to JSON or octet-stream, and configured headers override
-it. A configured `Host` header sets the host the request names, so a URL can address
-a server by IP and still select one of its virtual hosts. Responses use auto, JSON,
-text, lines, or binary format, replace the payload, and add status, response
-headers, and `duration_ms` to metadata. Empty HEAD, 204, and 205 responses decode as
-null in auto and JSON modes.
-
-Request statuses default to 200-299. Configure `100-599` to accept every response.
-Timeout defaults to 30 seconds. `max_output`, or a smaller `max_response_bytes`,
-bounds the response body, and overflow fails instead of truncating. Requests never
-retry automatically, GET included. Both HTTP nodes validate TLS unless configured
-not to, follow at most ten redirects by default, and drop configured headers when a
-redirect changes origin. With redirects disabled, the node returns the redirect
-response. Requests go straight from the agent host and ignore proxy environment
-variables. Transport errors and debug metadata omit request URLs and headers, but
-response headers and bodies still appear in run history.
-
-Service Status and Service Control use systemd on Linux, launchd on macOS, and the
-Service Control Manager on Windows. Control supports start, stop, restart, enable,
-and disable, and never retries automatically. Optional `confirm` polls the observed
-state after issuing the action once. Start and restart require running, stop
-requires stopped, and enable and disable require the matching startup
-configuration. Confirmation defaults to 30 seconds with a 250 ms interval and
-extends the node's deadline. An unknown or transitional state never counts as
-success. Metadata contains `confirmed: true` and the final `service_status`
-observation. Confirmation does not prove application health or that restart started
-a new process. On Windows a service counts as enabled when its startup type is not
-disabled, including manual start.
-
-On Windows, Service Status reports `state` and `running` and has no raw `details`
-text. Read those fields to decide what to do.
-
-Host Info includes address summaries and per-interface addresses, CIDRs, scope, MAC
-address, MTU, link state, and loopback state. It reports the default gateway when
-the platform exposes one, along with the selected desktop automation backends or
-their initialization error.
+- **Network Probe** tests TCP or HTTP endpoints from the agent host.
+  Unreachable targets normally emit `reachable: false, healthy: false`. HTTP
+  probes support `GET` and `HEAD`, custom headers, expected status codes or
+  ranges (such as `200-299,304`), redirect policies, and case-sensitive
+  `body_contains` (requires `GET` and body within `max_output`). Unexpected
+  status or body reports `reachable: true, healthy: false` (without status or
+  body rules, any HTTP response including 500 counts as healthy). Set
+  `fail_if_unreachable` to fail the node on unmet health checks.
+- **HTTP request** (under each agent's **System** folder) sends `GET`, `HEAD`,
+  `OPTIONS`, `POST`, `PUT`, `PATCH`, or `DELETE` directly from the agent host,
+  ignoring proxy environment variables. URLs and headers support `{{ }}`
+  interpolation. `body_property` picks text, JSON, or base64-decoded binary
+  bytes (defaulting to text for strings and JSON for objects/arrays; setting a
+  `Host` header overrides the virtual host even when dialing an IP). Responses
+  decode as `auto`, `json`, `text`, `lines`, or `binary` (empty `HEAD`, `204`,
+  and `205` decode as `null` in auto/JSON modes) and add status, headers, and
+  `duration_ms` to metadata. Defaults: accepted status `200-299` (use `100-599`
+  for all), 30s timeout, up to 10 redirects (dropping configured headers on
+  cross-origin redirects), and `max_output` (or smaller `max_response_bytes`)
+  strict cap (overflow fails instead of truncating). Never retries
+  automatically. Transport errors omit request URLs and headers, though
+  response headers and bodies appear in run history.
+- **Service Status** and **Service Control** wrap systemd (Linux), launchd
+  (macOS), and Service Control Manager (Windows). Service Control supports
+  `start`, `stop`, `restart`, `enable`, and `disable`, never retries
+  automatically, and offers optional `confirm` polling (default 30s timeout,
+  250 ms interval) to wait for the target state (`running`, `stopped`, or
+  matching startup mode; on Windows, any non-disabled startup type counts as
+  enabled). Confirmation adds `confirmed: true` and `service_status` to
+  metadata, though it does not guarantee app-level readiness or a new PID on
+  restart. On Windows, Service Status populates `state` and `running` without
+  raw `details` text.
+- **Host Info** reports network interfaces (addresses, CIDRs, scope, MAC, MTU,
+  link/loopback state), default gateway when available, and active desktop
+  automation backends (or initialization errors).
 
 ## Desktop and GUI
 
-Media Status reads playback state and track details from the desktop's media players
-on Linux and FreeBSD, the same players `playerctl` sees, and through Music or Spotify
-on macOS. On Windows it reports that media
-status is unavailable, and Media Control uses system media keys there.
-
-Media Control's Set volume applies 50 when the configuration names no volume. An
-explicit 0 silences the output.
-
-Window List includes geometry when the desktop backend exposes it. Screenshot can
-capture the active window when geometry is available. Mouse can move before clicking
-and can interpret coordinates relative to a selected window.
-
-Read Clipboard caps its payload at `max_output`. Metadata includes the returned
-size, the original size, and whether the payload was truncated.
-
-Dialogs have no secret-entry mode. Run history stores node output, so returning a
-password would persist it. Use credentials for secret material.
+- **Media Status** reads playback metadata from MPRIS players on Linux/FreeBSD
+  (matching `playerctl`) and from Music/Spotify on macOS. On Windows it reports
+  unavailable while **Media Control** sends system media keys. **Media
+  Control**'s Set volume defaults to `50` when omitted (`0` mutes).
+- **Window List** includes window geometry where supported; **Screenshot** can
+  capture the active window; **Mouse** can move before clicking and accept
+  window-relative coordinates.
+- **Read Clipboard** caps output at `max_output` and reports returned size,
+  original size, and truncation in metadata.
+- **Dialogs** do not offer password/secret input because node outputs are
+  persisted in run history.
 
 ### GUI flow nodes
 
-The GUI palette has these execution nodes. Each accepts an input message and has an
-error output. Read nodes replace the payload with the current observation. Click
-Control and Invoke Menu keep the input payload and add result metadata. Mutating
-operations never retry automatically.
+All GUI execution nodes accept a message input, have an `error` port, and never
+retry mutating actions automatically. Read nodes replace `payload`; **Click
+Control** and **Invoke Menu** keep `payload` and add result metadata.
 
 | Node | Behavior |
 | --- | --- |
-| UI Snapshot | Captures the time, window metadata, backend names, and accessible elements. |
+| UI Snapshot | Captures timestamp, window metadata, backend names, and accessible/native elements. |
 | Click Control | Clicks a unique native label or invokes an accessible element ID. |
-| Wait for Window | Waits for an unambiguous window to appear, or for all matching windows to disappear. |
-| Wait for UI State | Waits for accessible text, role, ID, enabled state, absence, or stable pixels. |
-| Menu List | Reads the current native or accessible menu tree, IDs, paths, and reported state. |
-| Invoke Menu | Invokes one enabled menu path or command ID. |
-| Display List | Reads the current output geometry and modes reported by the backend. |
-| Set Display Mode | Requests a temporary primary-output width, height, and color depth. |
-| Dialog List | Lists application dialogs and their controls, with per-window inspection failures. |
-| Screenshot Now | Captures fresh pixels when the execution message arrives. |
-| Window List Now | Reads fresh window metadata when the execution message arrives. |
-| Drag and drop | Drags the pointer along a timed path and always releases the button. |
-| Window placement | Restores, moves, resizes, or sets bounds, and reports freshly observed geometry. |
-| Image match | Matches a same-scale reference and reports an RGB agreement percentage. |
+| Wait for Window | Waits for a single matching window to appear, or for all matching windows to disappear. |
+| Wait for UI State | Waits for element text, role, ID, enabled state, absence, or pixel stability. |
+| Menu List | Reads the native or accessible menu tree, IDs, paths, and states. |
+| Invoke Menu | Invokes an enabled menu path or command ID. |
+| Display List | Reads display geometry and supported modes. |
+| Set Display Mode | Temporarily sets primary display width, height, and color depth. |
+| Dialog List | Lists application dialogs and their controls, plus per-window `inspection_errors`. |
+| Screenshot Now | Captures fresh pixels when triggered (use instead of value-source Screenshot after actions). |
+| Window List Now | Reads fresh window metadata when triggered (use instead of value-source Window List after actions). |
+| Drag and drop | Drags pointer along a timed path and always releases the button. |
+| Window placement | Restores, moves, resizes, or sets window bounds and returns observed geometry. |
+| Image match | Searches for a same-scale opaque reference image and reports RGB match percentages. |
 
-Screenshot and Window List are value sources, and a run reads each of them only
-once. Use the Now variants after an action when later steps need another
-observation. Screenshot variants support screen, region, active window, and selected
-window modes. Window capture first asks for the window's own pixels, which can
-capture a covered window without activating it, and falls back to the visible
-desktop rectangle, borders and overlapping windows included, when those are
-unavailable. Wayland always captures the visible rectangle and needs window
-geometry from the compositor. Region captures can use display-relative
-coordinates (the default) or desktop coordinates across displays, including negative
-origins.
+Key details for GUI nodes:
 
-Keyboard types its text as written after `{{ }}` rendering, including leading and
-trailing whitespace. A line break presses Return and a tab presses Tab wherever they
-appear. Keyboard can select a window with the same filters as Screenshot. A selected
-target must have focus before input is sent. Activate Target Window brings it
-forward and waits up to two seconds for observed focus. Without activation, an
-unfocused target fails immediately. With no selector, input goes to the current
-focus. Focus can still change after the check if another application or user acts.
-
-A window ID overrides active-window selection, title and class patterns, and every
-other filter. Window match mode selects regular expressions (the default, in Go
-regular expression syntax), literal contains, or exact case-sensitive matching.
-Additional title and class constraints use the same mode, and PID and executable
-constrain the process. Executable accepts an exact path or filename when the
-provider reports it. Actions reject multiple matches, so narrow the pattern or
-select an ID when more than one window matches. Window List still returns every
-match. Window payloads include the executable image, a nullable enabled state, and
-`geometry_known` alongside optional geometry. Window and Mouse selectors, snapshot
-selectors, labels, menu targets, and evidence directories accept message
-interpolation with `{{ }}`.
-
-UI Snapshot includes visible elements by default. Include Hidden Elements adds
-hidden ones, and Only Enabled Elements drops disabled ones. Source selects
-accessibility (the default), native controls, or both. Windows native controls carry
-HWND IDs, immediate parent HWND IDs, and native class names. Unix and macOS map
-their accessible controls. Role and Text Contains filter each source. Maximum
-Results limits each filtered source, zero returns every provider result, and
-`truncated_sources` reports which output was capped. The limit bounds returned
-output, not how long the provider takes to enumerate. IDs and roles keep the
-provider's spelling. Snapshots omit protected values, but screenshots can still show
-sensitive text.
-
-Click Control prefers an exact label over a unique substring. Element ID overrides
-the label, and the node looks it up again just before the click. Role and Immediate
-Parent ID constrain the target before acting. Label Match selects exact-first (the
-default), exact, or contains matching, and keeps case sensitivity. Native Windows
-role constraints use class names, and clicks accept native control IDs from
-snapshots. Native Windows labels omit accelerator ampersands and shortcut suffixes.
-
-Wait nodes default to 30 seconds and accept a positive timeout up to one day,
-including fractional seconds. Check Once returns `matched: false` for an unmet
-condition without polling. On Timeout can fail (the default) or return
-`matched: false`. Ambiguity, provider errors, and parent cancellation stay errors.
-Check Once cannot establish pixel stability. Enabled State selects either, enabled,
-or disabled. Without `enabled_state`, the node honors an `enabled` setting.
-
-Wait for UI State selects an existing window and keeps waiting on that window. Text
-is a case-insensitive substring, and role is an exact case-insensitive provider
-role. Conditions apply to one visible element, and a positive match must be unique.
-Failed inspection never satisfies an absence condition. Pixel stability is a
-separate mode and cannot be mixed with element conditions. Region coordinates are
-relative to the selected window. Stable pixels do not prove that an application has
-finished its work.
-
-By default, a failed state wait tries to capture evidence once a window has been
-selected. It saves `snapshot.json` and `screenshot.png` under the agent account's
-configuration directory at `karakuri-agent/captures`, or under the configured
-evidence parent. The error names that directory and any capture failure. Capture
-has an eight-second limit within the node's cleanup allowance. Run cancellation
-skips evidence. Captures stay until you remove them.
-
-Dialog List recognizes Win32 `#32770` dialogs, macOS accessibility dialogs and
-sheets, and Unix accessibility dialog and alert roles. Entries in its
-`inspection_errors` map are windows it could not inspect, so an empty `dialogs` list
-alone does not prove no dialog exists. Filter Windows applies the shared selector
-before inspection and allows multiple matching windows for discovery. Disable
-Include Controls to omit control details. Custom providers can omit menu paths,
-controls, or geometry.
-
-Display mode changes affect the primary output only. On Unix, use the reported color
-depth. An unsupported mode fails without claiming a change.
+- **Screenshots**: support full screen, region (display-relative by default or
+  desktop coordinates with negative origins), active window, and selected
+  window. Window capture requests native window pixels first (working even for
+  covered windows) and falls back to the visible desktop rectangle if
+  unavailable (Wayland always captures the visible rectangle).
+- **Keyboard**: types text verbatim after `{{ }}` rendering (preserving
+  whitespace; newlines send Return and tabs send Tab). When targeting a window,
+  focus is required: enable **Activate Target Window** to focus it and wait up
+  to 2 seconds, otherwise an unfocused target fails immediately.
+- **Window selectors**: an explicit Window ID overrides all other filters.
+  Match mode supports regex (default, Go syntax), literal contains, or exact
+  case-sensitive matching, combinable with title, class, PID, and executable
+  path/name. Actions reject ambiguous multi-window matches; Window List returns
+  all matches. Selectors, labels, menu targets, and evidence paths support
+  `{{ }}` interpolation.
+- **UI Snapshot**: returns visible elements by default (optional **Include
+  Hidden Elements** and **Only Enabled Elements**), from accessibility
+  (default), native Windows controls (HWND IDs and class names), or both,
+  filterable by role and text substring with optional **Maximum Results**
+  (`truncated_sources` flags capped results). Protected password fields are
+  omitted from snapshots (screenshots can still show visible screen content).
+- **Click Control**: matches by Element ID (re-looked up before clicking) or
+  label (exact-first default, exact, or contains; optional role and immediate
+  parent ID constraints). Windows native labels strip accelerator ampersands
+  and shortcut suffixes.
+- **Wait nodes**: default 30s timeout (up to 24h, fractional seconds allowed),
+  optional **Check Once** (returns `matched: false` without polling; not valid
+  for pixel stability), and **On Timeout** (`fail` default or return
+  `matched: false`). **Wait for UI State** pins one existing window; element
+  conditions match case-insensitive text substring, exact case-insensitive
+  role, and enabled state (`either`, `enabled`, `disabled`), requiring a unique
+  positive match (inspection errors never satisfy absence checks). Pixel
+  stability is a separate mode on window-relative regions. Failed waits save
+  `snapshot.json` and `screenshot.png` under `karakuri-agent/captures` in the
+  agent's config directory (or the configured evidence parent) with an 8-second
+  capture budget, skipped on run cancellation.
+- **Dialog List**: detects Win32 `#32770` dialogs, macOS accessibility dialogs
+  and sheets, and Unix accessibility dialog/alert roles. Check
+  `inspection_errors` before assuming an empty `dialogs` list means no dialogs
+  exist.
+- **Set Display Mode**: targets the primary display only; on Unix, pass the
+  color depth reported by Display List.
 
 ### Drag, placement, and image matching
 
-Drag and drop holds the left, middle, or right button along a timed path. Duration
-runs from zero through thirty seconds and defaults to 0.5. Coordinates are absolute
-desktop coordinates. Coordinates are inside a window makes them relative to a
-uniquely matched window's reported origin. Other input actions from the same agent
-wait until the drag finishes, and the agent always tries to release the button,
-with two seconds allowed for the release. A canceled drag can still complete its
-path after the node reports cancellation. Separate agent processes on one host do
-not coordinate their input.
-
-Window placement selects one window and by default restores it before setting
-position and size. Move, Resize, and Restore are also available. The output contains
-`requested`, freshly observed `window` geometry, and, for geometry requests,
-`bounds_matched`. Application minimum sizes and window-manager constraints can
-produce `bounds_matched: false`. Geometry follows the selected backend's window
-bounds. X11 reports client bounds, and Windows and macOS report native window
-bounds. macOS restores minimization and clears fullscreen and zoom state when the
-application exposes those attributes as writable. It cannot infer zoom state the
-application omits. Hyprland and Sway require the window to be floating already.
-Other Wayland compositors can restore a window but cannot move or resize it. A
-window known only through accessibility cannot be placed. Actions reject ambiguous
-targets.
-
-Image match searches a fresh capture of the screen, a region, or the selected or
-active window, or a Binary image input value socket. Reference image selects a PNG
-or JPEG file on the agent host or a Binary reference input socket. A selected Binary
-socket needs a value edge. Reference paths accept `{{ }}` expressions. Matching
-needs no OCR, model, or extra software, and never clicks a result automatically.
-
-Minimum match defaults to 98 percent and accepts values greater than zero through
-100, fractions included. The score is `100 * (1 - mean absolute RGB difference / 255)`.
-It measures pixel agreement, not recognition probability, and 100 requires identical
-RGB pixels. Reference images must be opaque and at the same scale. Source alpha is
-ignored. Theme, display scale, and rendering changes affect the score.
-
-Results report `coordinate_space: "image_pixels"`, source dimensions, match bounds,
-`match_percent`, and `truncated`. Coordinates start at the captured image's top
-left. `capture.mapping_known` says whether the backend supplied a reliable mapping to
-desktop coordinates. When it did, `capture.desktop_mapping` gives the origin and
-desktop units per pixel for X and Y separately, `capture.desktop_bounds` gives the
-captured rectangle, and each match adds `desktop_bounds` and `desktop_center`.
-Windows and X11 screen and region captures use physical desktop pixels, and macOS
-maps image pixels to desktop points. Clipped regions report their actual origin.
-Binary inputs, portal captures, and window captures without reliable geometry report
-an unknown mapping and omit desktop coordinates.
-
-An empty match list from a completed search is a success. Overlapping candidates
-merge at an intersection-over-union above 0.3. Maximum results defaults to ten and
-accepts one through 100. The scan runs top to bottom, left to right, and stops at
-the next distinct match past that limit. Returned candidates sort by score. A
-truncated search does not claim to have found the best matches across the whole
-image.
-
-Encoded files and inputs are limited to 32 MiB, source images to 16 Mi pixels,
-references to one Mi pixels, and searches to 100 million pixel comparisons. Running
-out of that comparison budget is an error, never an empty no-match result. Shrink
-the capture region or the reference when that happens. Canceling the run stops a
-search in progress.
+- **Drag and drop**: supports left, middle, or right button over `0`–`30` s
+  (default `0.5` s) in desktop or window-relative coordinates. Serialized with
+  other input actions on the same agent (separate agent processes do not
+  coordinate), with a 2-second guaranteed button-release cleanup.
+- **Window placement**: restores by default before setting bounds (or performs
+  Move, Resize, or Restore individually), returning `requested`, observed
+  `window`, and `bounds_matched` (which can be `false` due to window-manager or
+  minimum-size limits). X11 reports client bounds; Windows and macOS report
+  native bounds. Hyprland and Sway require floating windows; other Wayland
+  compositors support Restore only; accessibility-only windows cannot be
+  placed.
+- **Image match**: matches an opaque same-scale PNG/JPEG reference (from host
+  path with `{{ }}` support or Binary value socket) against a fresh capture or
+  Binary image socket. Score is `100 * (1 - mean absolute RGB difference /
+  255)` (default minimum `98%`, range `(0, 100]`; source alpha ignored; no OCR
+  or ML models; never clicks automatically). Overlapping hits merge at
+  IoU > 0.3; scanning runs top-to-bottom, left-to-right up to **Maximum
+  results** (default `10`, range `1`–`100`) and sorts returned hits by score.
+  Results report `coordinate_space: "image_pixels"` plus `desktop_bounds` and
+  `desktop_center` when `capture.mapping_known` is true (screen/region captures
+  on Windows, X11, and macOS). Limits: 32 MiB encoded input, 16 Mpx source, 1
+  Mpx reference, 100 million pixel comparisons (exceeding the budget errors
+  instead of returning empty matches).
 
 ### Automation command files in flows
 
-Automation Script, in the Exec palette, runs an existing command file or inline
-commands through a configured `karakuri-auto` executable on the agent host. The
-executable field defaults to `karakuri-auto` in PATH. Command File and the optional
-Command Log take host-local paths and accept message interpolation. Working
-directory, environment, output mirrors, timeout, and process-tree cancellation work
-as in Run Command. Output is text, with the same 32 MiB cap per returned stream. A
-nonzero exit fails the node, and the node never retries automatically. Inline
-commands are literal text with no message interpolation. The agent writes them to a
-private temporary command file and removes it after success, failure, or
-cancellation.
-
-Install the executable separately and configure its desktop access. The
-`karakuri-auto` README in its release archive covers its commands, command-file
-syntax, and desktop setup, and `karakuri-auto help` lists them on the host. Command
-files run their commands in sequence and stop at the first failure. A detached
-application launched by `run` can outlive the script. Use individual GUI nodes when
-steps need separate error branches or their own run-history observations.
+**Automation Script** (in the **Exec** folder) executes a command file or
+literal inline commands (no `{{ }}` interpolation on inline commands) via
+`karakuri-auto` on the agent host (default executable `karakuri-auto` in
+`PATH`). Command File and Command Log paths support `{{ }}` interpolation.
+Working directory, environment, output mirroring, 32 MiB stream cap, timeout,
+and process-tree cancellation work identically to **Run Command**, and the node
+never retries automatically. See the `karakuri-auto` README or run
+`karakuri-auto help` for command syntax.
 
 ### Desktop session access
 
-An agent running as a user attaches to that user's own graphical session, and an
-agent running as root acts in the logged-in user's session. An unprivileged agent
-can use only its own graphical session. The agent looks the session up again
-whenever it needs it, so an agent that started at boot before anyone logged in
-works once someone does, and it follows a logout and a new login. Until a user is
-at a desktop, desktop nodes fail with a message saying so, and session nodes keep
-working. On macOS, grant the agent Accessibility and Screen Recording under
-**System Settings > Privacy & Security**. Reaching the session does not bypass
-those grants.
+A user-installed agent attaches to its own graphical session; a root/system
+agent attaches to whichever user is logged in at the console. Sessions are
+discovered dynamically on demand, so an agent started at boot works once
+someone signs in and follows logouts and new logins. Desktop nodes report a
+missing-session error when nobody is logged in while session-management nodes
+keep working.
 
-When the agent acts in another user's session and loses contact with it mid-call, it
-retries the call once, so an action that completed before contact was lost can run
-twice. Canceling the node stops waiting, but an action already started in the
-session can still finish.
+- **Linux / FreeBSD**: discovers the session directly without extra helpers and
+  ignores stale or SSH-forwarded `DISPLAY`.
+- **macOS**: reaches the window server via a short-lived launchd job using the
+  same binary. Grant Accessibility and Screen Recording permissions under
+  **System Settings > Privacy & Security**.
+- **Windows**: user logon tasks run inside the interactive session directly;
+  LocalSystem services launch a temporary helper as the console user on demand
+  for desktop nodes while running session nodes (list/lock/switch/unlock) as
+  SYSTEM.
 
-On Linux and FreeBSD an agent finds the session without any helper installed, and
-it ignores a stale or forwarded `DISPLAY`. On macOS it reaches the window server
-through a short-lived launchd job running the same executable.
-
-On Windows only a process inside the interactive user's session, or one running as
-LocalSystem, can reach that session's desktop. An agent installed as a user-scope
-logon task already runs in the session. An agent installed as a system service
-reaches it too: the first time a flow uses a desktop node, it starts a helper as
-the console user, on that user's visible desktop, and stops the helper when it is
-no longer needed. Nothing beyond the service needs installing. Desktop actions run
-as the console user, not as SYSTEM. Session nodes, which list sessions, lock, switch, and unlock with
-credentials, run as SYSTEM. A signed-out console has no user to run the helper as,
-so a desktop node reports that until someone signs in.
+When a delegated helper loses contact mid-call, the agent retries once (so an
+action that already succeeded before disconnect can run twice). Canceling a
+node stops waiting, though an already-dispatched action may finish.
 
 ## Browser questions
 
-The server's Browser prompt node uses an agent's Open URL capability to show
-Markdown instructions, attachments, and author-defined response buttons. The wait
-for a person's answer happens on the server and does not count against the agent's
-execution deadline. Configure a server URL the agent's browser can reach, and keep
-the agent in an interactive desktop session. No agent update is needed. See
-[Browser prompts](browser-prompts.md) for authoring, buttons, timeouts, and access.
+The server's **Browser prompt** node uses an agent's **Open URL** capability to
+present Markdown instructions, attachments, and custom response buttons in the
+agent user's browser while waiting on the server (so waiting does not count
+against agent execution timeouts). See [Browser prompts](browser-prompts.md).
