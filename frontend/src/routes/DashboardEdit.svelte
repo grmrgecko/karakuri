@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { compactFocus } from '../lib/components/compactFocus';
   import { onMount, onDestroy } from 'svelte';
   import { fly, fade } from 'svelte/transition';
   import { navigate } from 'svelte-routing';
@@ -1007,6 +1008,8 @@
   }
 
   function onWidgetPointerDown(e: PointerEvent, widget: DashboardWidget) {
+    // A touch on a phone scrolls the canvas or opens the widget's settings.
+    if (e.pointerType === 'touch' && window.matchMedia('(max-width: 600px)').matches) return;
     if (!gridConfig || !containerEl) return;
     const region = regionOf(widget);
     if (!region) return;
@@ -1326,7 +1329,7 @@
   </div>
 {/snippet}
 
-<div class="flex flex-col h-[calc(100vh-60px)]">
+<div class="dashboard-editor flex flex-col h-[calc(100vh-60px)]">
   {#if loading}
     <div class="flex items-center justify-center flex-1 text-text-muted">
       Loading editor...
@@ -1337,7 +1340,7 @@
     </div>
   {:else}
     <!-- Toolbar: same chrome as the flow editor, since both are the same job. -->
-    <div class="flex items-center gap-3 px-4 py-2 border-b"
+    <div class="editor-toolbar flex items-center gap-3 px-4 py-2 border-b"
          style="border-color: var(--theme-border, var(--theme-surface0)); background-color: var(--theme-mantle);">
       <div class="flex items-center gap-2 min-w-0">
         <h1 class="font-bold truncate">{dashboard.name}</h1>
@@ -1621,19 +1624,24 @@
         style="background: rgba(0,0,0,0.3);"
         onclick={() => (selectedWidget = null)}
         onkeydown={(e: KeyboardEvent) => { if (e.key === 'Escape') selectedWidget = null; }}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Widget configuration"
+        role="presentation"
         tabindex="-1"
         transition:fade={{ duration: 150 }}
       ></div>
       <div
         class="fixed top-0 right-0 bottom-0 w-80 z-50 overflow-y-auto p-4"
         style="background-color: var(--theme-mantle); border-left: 1px solid var(--theme-border, var(--theme-surface0)); box-shadow: -4px 0 12px rgba(0,0,0,0.2);"
-        role="region"
+        use:compactFocus={() => (selectedWidget = null)}
+        tabindex="-1"
+        role="dialog"
+        aria-modal="true"
         aria-label="Widget settings panel"
         transition:fly={{ x: 320, duration: 200 }}
       >
+        <div class="widget-actions">
+          <button class="btn btn-secondary" onclick={() => (selectedWidget = null)}>Close</button>
+          <button class="btn btn-danger" onclick={() => removeWidget(selectedWidget!.id)}>Remove widget</button>
+        </div>
         <h3 class="font-semibold mb-3">{selectedWidget.display?.name || selectedWidget.widget?.name || 'Widget'}</h3>
         <PlacementDisplayPanel
           widget={selectedWidget}
@@ -2408,5 +2416,45 @@
     height: 12px;
     border-radius: 50%;
     flex-shrink: 0;
+  }
+
+  .widget-actions { display: none; }
+  @media (max-width: 900px) {
+    .dashboard-editor { height: 100%; min-height: 0; }
+    .settings-tabs { overflow-x: auto; }
+    .settings-tab { flex-shrink: 0; }
+    .page-actions { display: inline-flex; }
+    .section-actions { opacity: 1; }
+    .section-actions button, .page-actions button { min-width: 32px; min-height: 32px; }
+    .preview-variables-panel {
+      position: fixed;
+      inset: 8rem 1rem auto;
+      max-height: 65dvh;
+      overflow: auto;
+    }
+    [aria-label="Widget settings panel"] {
+      width: min(100%, 28rem);
+      padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    }
+    .widget-actions {
+      display: flex;
+      justify-content: space-between;
+      position: sticky;
+      top: -1rem;
+      z-index: 1;
+      background: var(--theme-mantle);
+      padding-block: max(.5rem, env(safe-area-inset-top)) .5rem;
+    }
+  }
+
+  /* Touch has no hover to reveal these. */
+  @media (hover: none) {
+    .remove-btn, .resize-handle { opacity: 1; }
+  }
+
+  /* Phone widgets are too small for handles, so settings offer removal. */
+  @media (max-width: 600px) and (pointer: coarse) {
+    .widget-cell { touch-action: pan-y pinch-zoom; }
+    .remove-btn, .resize-handle { display: none; }
   }
 </style>

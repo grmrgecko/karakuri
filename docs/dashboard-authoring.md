@@ -698,3 +698,11 @@ loaded; `validate_dashboard` reports both, and widgets from an unloaded plugin
 expose nothing to viewers. Revision checks (`expected_config_revision` and
 `expected_display_revision`) prevent concurrent writers from silently
 overwriting each other.
+
+## Using a phone
+
+Swipe across the editor toolbar to reach more actions on a phone. Tap a widget to
+open its settings. Viewing keeps the layout you designed. Fit scales both axes,
+scrolling layouts keep their row heights, and regions keep their positions. For a
+phone dashboard, use fewer columns and spread content across pages or collapsible
+sections.

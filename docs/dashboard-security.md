@@ -243,6 +243,10 @@ widen what data a dashboard exposes.
 
 ## Renders
 
+On a phone, swipe across the editor toolbar to find the camera button. Choose the
+width and height for the target display. These values set the image size even when
+your phone screen is smaller.
+
 A headless render opens the dashboard in Chrome or Chromium without any user
 session (not even the owner's). Each render job receives a short-lived,
 read-only grant scoped strictly to the deployed layout of that single dashboard

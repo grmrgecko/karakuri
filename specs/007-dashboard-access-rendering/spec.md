@@ -300,6 +300,9 @@ open it from the sidebar.
   the style of Material Design Icons. Saving a `karakuri:` icon MUST be refused when
   Karakuri Assist does not report `icon_kuri`, and dashboard pins keep `mdi:` icons
   only.
+- **FR-034**: At phone widths the render form MUST keep size and format fields
+  readable and wide tables locally scrollable. The width of the form MUST NOT
+  change the requested image dimensions.
 
 ### Key entities
 

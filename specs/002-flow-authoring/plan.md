@@ -135,3 +135,8 @@ semantics for Split/Join, subflows, and tool calls. Keep this behavior scoped to
 Merge and respect the existing execute-once setting. Use existing graph JSON
 and catalog contracts. Verify independent triggers, same-run arrivals, a
 grouped flow, and live input-count changes on the canvas.
+
+## Small screens
+
+Keep compact panel visibility local to the editor. Check node selection, Config,
+Run, the toolbar and focus when closing a panel on a phone.

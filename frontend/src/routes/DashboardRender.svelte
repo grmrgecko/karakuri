@@ -358,7 +358,7 @@
   }
 </script>
 
-<div class="max-w-4xl mx-auto p-6">
+<div class="render-options max-w-4xl mx-auto p-6">
   {#if loading}
     <div class="text-center py-12 text-text-muted">Loading...</div>
   {:else if !dashboard}

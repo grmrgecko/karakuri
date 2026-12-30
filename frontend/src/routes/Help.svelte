@@ -11,6 +11,7 @@
 
   const location = useLocation();
 
+  let expanded = $state(false);
   let entries = $state<GuideEntry[]>([]);
   let indexError = $state('');
   let guide = $state<Guide | null>(null);
@@ -62,7 +63,8 @@
   // rather than reloading.
   $effect(() => {
     const hash = $location.hash;
-    if (guide) openSection(hash);
+    expanded = false;
+    if (guide) void tick().then(() => openSection(hash));
   });
 
   // openSection scrolls to the section the hash names, or to the top.
@@ -72,13 +74,24 @@
     document.querySelector('main')?.scrollTo({ top: 0 });
   }
 
+  // jumpToSection keeps the fragment that the router link action drops.
+  function jumpToSection(event: MouseEvent, anchor: string) {
+    if (!expanded || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    expanded = false;
+    follow(id, anchor);
+  }
+
   function follow(target: string, anchor: string) {
     navigate(`/help/${target}${anchor ? `#${anchor}` : ''}`);
   }
 </script>
 
 <div class="help-layout">
-  <aside class="sidebar">
+  <button class="guide-toggle btn btn-secondary" aria-expanded={expanded} aria-controls="guides"
+    onclick={() => (expanded = !expanded)}>Guides and sections</button>
+  <aside class="sidebar" id="guides" class:expanded>
     <a href="/help" use:link class="sidebar-item index-link" class:active={!id}>
       <i class="las la-book"></i>
       <span>All guides</span>
@@ -93,6 +106,7 @@
           <nav class="sections" aria-label="Sections of {entry.title}">
             {#each sections as section (section.anchor)}
               <a href="/help/{entry.id}#{section.anchor}" use:link class="section-link"
+                 onclickcapture={(event) => jumpToSection(event, section.anchor)}
                  class:current={$location.hash === `#${section.anchor}`}>{section.label}</a>
             {/each}
           </nav>
@@ -260,7 +274,11 @@
     font-size: 0.9rem;
   }
 
-  @media (max-width: 760px) {
+  .guide-toggle { display: none; }
+  @media (max-width: 900px) {
+    .guide-toggle { display: block; margin: 1rem 1rem 0; }
+    .sidebar:not(.expanded) { display: none; }
+    .sidebar-item, .section-link { min-height: 40px; }
     .help-layout {
       flex-direction: column;
     }

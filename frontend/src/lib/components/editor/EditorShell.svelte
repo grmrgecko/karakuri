@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from 'svelte/reactivity';
   import { onMount, onDestroy, tick } from 'svelte';
   import { navigate } from 'svelte-routing';
   import {
@@ -618,6 +619,11 @@
   // handleEditorKey routes the canvas keyboard shortcuts.
   function handleEditorKey(e: KeyboardEvent) {
     if ((e.target as HTMLElement | null)?.closest('.assistant-dialog')) return;
+    if (compact.current && e.key === 'Escape' && !document.querySelector('[aria-modal="true"]')) {
+      if (inspectorOpen) hideInspector();
+      else if (!paletteHidden) setPaletteHidden(true);
+      return;
+    }
     handleHistoryKey(e);
     handleBypassKey(e);
     handleClipboardKey(e);
@@ -1640,15 +1646,19 @@
 
   // ---- Side panel visibility ----
   //
-  // Both side panels can be put away, and the choice follows the account
-  // rather than the browser, so it is kept in the profile preferences. The
-  // panel reads the stored value directly: the write is optimistic, so there
-  // is no local copy to fall out of step with it. The palette hides outright
-  // and is reopened from the toolbar; the inspector collapses to a rail, which
-  // is what brings it back.
+  // Desktop preferences follow the account. Compact panels share the canvas
+  // space and open one at a time without writing account preferences.
+  const compact = new MediaQuery('(max-width: 900px)');
+  let mobilePanel = $state<'palette' | 'inspector' | null>(null);
+  let paletteHidden = $derived(compact.current ? mobilePanel !== 'palette' : $preferences.editor_palette_hidden === true);
+  let inspectorHidden = $derived(compact.current ? mobilePanel !== 'inspector' : $preferences.editor_inspector_hidden === true);
 
-  let paletteHidden = $derived($preferences.editor_palette_hidden === true);
-  let inspectorHidden = $derived($preferences.editor_inspector_hidden === true);
+  let paletteToggle = $state<HTMLButtonElement>();
+  let inspectorToggle = $state<HTMLButtonElement>();
+
+  function focusPanel(panel: HTMLElement) {
+    if (compact.current) panel.focus({ preventScroll: true });
+  }
 
   // A double-click on a node, or asking for run details, opens the inspector
   // without changing the stored preference: collapsing it again leaves it
@@ -1660,6 +1670,12 @@
   let inspectorOpen = $derived(!inspectorHidden || inspectorPeek);
 
   function setPaletteHidden(hidden: boolean) {
+    if (compact.current) {
+      endPeek();
+      mobilePanel = hidden ? null : 'palette';
+      if (hidden) paletteToggle?.focus();
+      return;
+    }
     void auth.setPreferences({ editor_palette_hidden: hidden });
   }
 
@@ -1670,6 +1686,10 @@
 
   function setInspectorHidden(hidden: boolean) {
     endPeek();
+    if (compact.current) {
+      mobilePanel = hidden ? null : 'inspector';
+      return;
+    }
     void auth.setPreferences({ editor_inspector_hidden: hidden });
   }
 
@@ -1677,6 +1697,11 @@
   // node opened by double-click can be dismissed without hiding the panel for
   // good.
   function hideInspector() {
+    if (compact.current) {
+      setInspectorHidden(true);
+      void tick().then(() => inspectorToggle?.focus());
+      return;
+    }
     if (inspectorPeek) {
       endPeek();
       return;
@@ -2675,7 +2700,7 @@
 <div class="flex flex-col flex-1 min-h-0">
   <!-- Toolbar -->
   <div
-    class="flex items-center gap-3 px-4 py-2 border-b"
+    class="editor-toolbar flex items-center gap-3 px-4 py-2 border-b"
     style="background-color: var(--theme-mantle); border-color: var(--theme-surface0);"
   >
     <!-- The palette's own toggle: it is the only way back once the panel is
@@ -2683,6 +2708,8 @@
     {#if !readOnly}
       <button
         class="btn btn-secondary btn-sm"
+        bind:this={paletteToggle}
+        aria-expanded={!paletteHidden}
         onclick={() => setPaletteHidden(!paletteHidden)}
         title={paletteHidden ? 'Show node palette' : 'Hide node palette'}
         aria-label={paletteHidden ? 'Show node palette' : 'Hide node palette'}
@@ -2849,12 +2876,12 @@
     </div>
   {/if}
 
-  <div class="flex flex-1 min-h-0">
+  <div class="workspace flex flex-1 min-h-0">
     <!-- Palette -->
     <!-- Hiding the palette gives the whole width to the canvas: no rail is
          left behind, since the toolbar button brings it back. -->
     {#if !readOnly && !paletteHidden}
-      <aside class="w-56 border-r shrink-0" style="background-color: var(--theme-mantle); border-color: var(--theme-surface0);">
+      <aside use:focusPanel tabindex="-1" aria-label="Node palette" class="w-56 border-r shrink-0" style="background-color: var(--theme-mantle); border-color: var(--theme-surface0);">
         <Palette
           mode={paletteMode}
           onAdd={addNode}
@@ -2868,6 +2895,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="flex-1 min-w-0 relative"
+      inert={compact.current && (inspectorOpen || !paletteHidden)}
       ondragover={handleDragOver}
       ondrop={handleDrop}
       ondblclick={handleCanvasDoubleClick}
@@ -2924,7 +2952,7 @@
       >
         <Background variant={BackgroundVariant.Dots} />
         <Controls />
-        <MiniMap />
+        {#if !compact.current}<MiniMap />{/if}
         {#if problemList.length > 0}
           <Panel position="bottom-center">
             <div class="problems-panel card p-3">
@@ -2958,14 +2986,15 @@
 
     <!-- Inspector: Config | Run -->
     {#if !inspectorOpen}
-      <div class="panel-rail border-l" style="background-color: var(--theme-mantle); border-color: var(--theme-surface0);">
-        <button class="rail-btn" onclick={() => setInspectorHidden(false)} title="Show config and run panel">
+      <div inert={compact.current && !paletteHidden} class="panel-rail border-l" style="background-color: var(--theme-mantle); border-color: var(--theme-surface0);">
+        <button bind:this={inspectorToggle} class="rail-btn" aria-label="Show config and run panel" onclick={() => setInspectorHidden(false)} title="Show config and run panel">
           <i class="las la-angle-double-left"></i>
           <span class="rail-label">Config / Run</span>
         </button>
       </div>
     {:else}
     <aside
+      use:focusPanel tabindex="-1" aria-label="Config and run"
       class="w-80 border-l shrink-0 flex flex-col min-h-0"
       class:peeking={inspectorPeek}
       style="background-color: var(--theme-mantle); border-color: var(--theme-surface0);"
@@ -3864,5 +3893,21 @@
   :global(.svelte-flow.karakuri-flow .svelte-flow__nodesselection-rect) {
     background-color: color-mix(in srgb, var(--theme-accent, #89b4fa) 10%, transparent);
     border: 1px dashed var(--theme-accent, #89b4fa);
+  }
+
+  @media (max-width: 900px) {
+    .workspace { position: relative; }
+    .workspace > aside {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      width: 100%;
+    }
+    .panel-rail { width: 44px; }
+    .rail-btn { opacity: .85; }
+    .workspace :global(.palette-item) { min-height: 40px; }
+    .panel-tab, .panel-hide { min-height: 44px; min-width: 44px; }
+    .workspace :global(.svelte-flow__controls-button) { width: 38px; height: 38px; }
+    .problems-panel { max-width: 75vw; }
   }
 </style>

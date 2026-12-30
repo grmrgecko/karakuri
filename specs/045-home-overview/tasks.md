@@ -30,3 +30,9 @@
 - [x] T018 Write `docs/home.md`; list the tools in `docs/mcp.md`; index the feature.
 - [x] T019 `make dev`, `make test TARGET=server`, `make test TARGET=frontend`.
 - [x] T020 Live checks per [quickstart.md](quickstart.md) through REST, MCP, and the browser.
+
+## Small screens
+
+- [x] T021 Check sign-in, navigation, lists, Help, Activity and Settings at phone and tablet widths.
+- [x] T022 Adapt shared controls and editor panels while preserving dashboard layouts.
+- [x] T023 Run the frontend and server suites and compare phone, tablet, desktop and render captures.

@@ -53,6 +53,8 @@ from it to another guide.
   each summary. `/help/{id}` MUST show the guide with its sections and the guide list.
 - **FR-005**: Links between guides MUST open the target guide in the help pages, a
   section link MUST scroll to that section, and outside links MUST open in a new tab.
+- **FR-006**: On a phone, readers MUST be able to open a guide without scrolling
+  past the catalog and still reach the catalog and section links.
 
 ### Key entities
 

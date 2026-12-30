@@ -647,4 +647,19 @@
   .ml-auto {
     margin-left: auto;
   }
+
+  @media (max-width: 900px) {
+    .head-right, .crumbs, .actions { flex-wrap: wrap; max-width: 100%; }
+    .head-right { width: 100%; }
+    .search { width: 100%; }
+    .head-right :global(button) { flex: 1 0 auto; }
+    .actions { opacity: 1; }
+    .actions :global(.icon-btn) { width: 40px; height: 40px; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+  }
+
+  /* Touch has no hover to reveal these. */
+  @media (hover: none) {
+    .actions { opacity: 1; }
+  }
 </style>

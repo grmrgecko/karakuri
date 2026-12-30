@@ -285,3 +285,8 @@ New behavior needs reviewed requirements and an update to this plan.
 - [pkg/render/render.go](../../pkg/render/render.go)
 - [pkg/render/scheduler.go](../../pkg/render/scheduler.go)
 - [pkg/api/dashscope_test.go](../../pkg/api/dashscope_test.go)
+
+## Small screens
+
+Apply narrow form styles to the render options page only. Compare a 360 by 240
+PNG before and after changing the form, and verify the fields at 360 pixels.

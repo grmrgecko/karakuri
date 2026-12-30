@@ -277,3 +277,10 @@ Restart `karakuri-dev.service` and check that it is active and that
 - **Failure count per refresh:** grouping scans at most 100 runs per readable
   flow from the last 24 hours. This is bounded by existing pruning.
 - No open decisions.
+
+## Small screens
+
+Use a compact navigation disclosure, a native Settings selector and shared styles
+scoped to app pages. Keep permission checks and confirmations in place. Check page
+and table widths at 360, 390 and 768 pixels and compare the desktop at 1440
+pixels.

@@ -40,3 +40,8 @@ links between guides into help-page navigation.
   every entry has a file, and links between guides resolve to a guide and anchor.
 - Browser: open Help, the index, a guide, a link to another guide's section, and a
   direct `/help/{id}#section` address, then check the console.
+
+## Small screens
+
+Collapse the sidebar behind a disclosure on small screens. Check opening a guide
+and navigating to a heading at 360 pixels.

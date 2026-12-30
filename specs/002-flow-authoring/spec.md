@@ -148,6 +148,9 @@ messages independently.
   topic, metadata, and existing grouping without waiting for sibling inputs or
   collecting messages. Changing the input count MUST preserve the IDs of
   retained ports and report wires to removed ports through normal graph rules.
+- **FR-017**: On narrow screens the canvas MUST remain available with the palette
+  and inspector closed. Users MUST be able to open Config and Run and return to
+  the canvas without changing their desktop panel preferences.
 
 ### Key entities
 

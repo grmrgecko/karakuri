@@ -93,6 +93,13 @@
 </script>
 
 <div class="settings-layout">
+  <select class="section-picker input" aria-label="Settings section"
+    value={navItems.find(item => item.active)?.href}
+    onchange={(event) => navigate(event.currentTarget.value)}>
+    {#each navItems as item (item.href)}
+      <option value={item.href}>{item.label}</option>
+    {/each}
+  </select>
   <aside class="sidebar">
     <nav class="sidebar-nav">
       {#each navItems as item (item.href)}
@@ -193,5 +200,13 @@
     flex: 1;
     padding: 1.5rem 2rem;
     max-width: 960px;
+  }
+
+  .section-picker { display: none; }
+  @media (max-width: 900px) {
+    .settings-layout { display: block; padding: 1rem; }
+    .section-picker { display: block; width: 100%; margin-bottom: 1rem; }
+    .sidebar { display: none; }
+    .settings-content { padding: 0; min-width: 0; }
   }
 </style>

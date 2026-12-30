@@ -127,3 +127,9 @@ API's `resolveDashboard` also admits the dashboard a render token names. Several
 matches answer `AMBIGUOUS` with the matches by ID; `GET /api/dashboards/by_slug/{slug}`
 feeds the frontend chooser in `ResolveRef.svelte`. Feature 043's plan records the
 shared design.
+
+## Small screens
+
+Scope responsive toolbar and panel rules to the editor. Leave the dashboard
+surface and its measurements unchanged. Compare a small render and check editor
+controls at phone and desktop widths.

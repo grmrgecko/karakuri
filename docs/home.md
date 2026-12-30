@@ -85,3 +85,11 @@ source checks its own permission independently, so a restricted API key sees
 only the sources it is allowed to read. To cancel a wait returned by
 `list_upcoming`, call `cancel_flow_wait` with the wait's `flow_id` (as `id`),
 `node_id`, and `key`.
+
+## Using a phone
+
+On a phone or small tablet, open **Menu** for flows, dashboards, Activity, Help,
+Settings and sign out. The choices depend on your access. In Settings, use the
+selector above the page to switch sections. Swipe sideways inside a wide table to
+reach more columns and actions. In Help, open **Guides and sections** to switch
+guides or jump to a heading.

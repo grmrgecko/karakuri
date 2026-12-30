@@ -718,3 +718,10 @@ the shared global database.
   `title` (default `"Help needed"`), `buttons: [{id, label}]`, `timeout`
   (default `15m`, `1s`–`24h`), and optional `feedback` / `require_feedback` in
   an agent's browser; see [Browser prompts](browser-prompts.md).
+
+## Using a phone
+
+On a phone, swipe the toolbar sideways to reach more actions. Tap a node, then
+**Config / Run** to inspect it. Use **Run** for test results. Close the panel to
+return to the canvas. Opening or closing panels here leaves your desktop
+preferences alone.

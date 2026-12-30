@@ -142,6 +142,9 @@ screen size.
   renamed, moved, shared, unshared, or removed in any session, by any path,
   without a page reload, and after the live connection reconnects. What
   appears follows the reader's access as the list API applies it.
+- **FR-023**: On narrow screens the editor MUST keep widget settings and toolbar
+  actions reachable. Viewing a dashboard MUST preserve its grid, sections, pages,
+  regions and display settings at every width, including renders and embeds.
 
 ### Key entities
 

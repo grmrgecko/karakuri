@@ -184,3 +184,65 @@ input, select, textarea {
 [data-presence='collapsed'] {
   display: none !important;
 }
+
+/* Only app pages follow the navigation. Bare dashboards, embeds and renders
+   use the full viewport at every width. */
+@media (max-width: 900px) {
+  .app-nav + main {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+    overflow-wrap: anywhere;
+  }
+
+  .app-nav + main > .p-6 { padding: 1rem; }
+  .app-nav + main :is(.docs-body table, .dashboard-editor, .workspace) { overflow-wrap: normal; }
+  .app-nav + main .docs-body :is(td, th) { min-width: 6rem; }
+  .app-nav + main .activity .grow { flex-basis: 14rem; }
+  .app-nav + main :is(.btn, .btn-sm, .chip, .icon-btn, .crumb) {
+    min-height: 40px;
+  }
+  .app-nav + main .icon-btn { min-width: 40px; }
+  .app-nav + main .run-btn { min-width: 32px; min-height: 32px; }
+
+  .app-nav + main :is(input, textarea, select):not([type=checkbox], [type=radio], [type=range]),
+  .modal-card :is(input, textarea, select) {
+    font-size: 16px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .app-nav + main .input { min-height: 42px; }
+
+  :is(.settings-content, .modal-card, .render-options) .flex:not(.flex-col) {
+    flex-wrap: wrap;
+    row-gap: .5rem;
+  }
+  :is(.settings-content, .modal-card, .render-options) .flex > * { min-width: 0; }
+  :is(.settings-content, .modal-card, .render-options) :has(> table) {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-wrap: normal;
+  }
+  :is(.settings-content, .modal-card, .render-options) table { min-width: max-content; }
+  :is(.settings-content, .modal-card, .render-options) td { max-width: 18rem; overflow-wrap: anywhere; }
+
+  .editor-toolbar {
+    flex-shrink: 0;
+    overflow-x: auto;
+    padding-inline: .65rem;
+    gap: .5rem;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .editor-toolbar > * { flex-shrink: 0; }
+  .editor-toolbar > .min-w-0 { max-width: 42vw; }
+  .editor-toolbar > .min-w-0 > .text-xs { flex-shrink: 0; }
+  .editor-toolbar > .min-w-0 button { min-width: 36px; min-height: 40px; }
+  .editor-toolbar > .btn { min-width: 40px; }
+}
+
+@media (max-width: 600px) {
+  :is(.settings-content, .modal-card, .render-options) :is(.grid-cols-2, .grid-cols-3, .grid-cols-4) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.settings-content, .modal-card, .render-options) .grid > * { grid-column: auto; }
+}

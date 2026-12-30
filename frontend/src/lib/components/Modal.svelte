@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { compactFocus } from './compactFocus';
   import type { Snippet } from 'svelte';
 
   let {
@@ -34,6 +35,8 @@
   style="background: rgba(0,0,0,0.5); z-index: {zIndex};"
   onclick={(e: MouseEvent) => { if (e.target === e.currentTarget) onclose(); }}
   onkeydown={(e: KeyboardEvent) => { if (e.key === 'Escape') onclose(); }}
+  use:compactFocus={onclose}
+  aria-label={title}
   role="dialog"
   aria-modal="true"
   tabindex="-1"
@@ -83,5 +86,14 @@
      the backdrop scroll to it. */
   .modal-card {
     margin: auto;
+  }
+
+  @media (max-width: 900px) {
+    .modal-backdrop {
+      padding: max(1rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left));
+    }
+    .modal-card { min-width: 0; padding: 1rem; overflow-wrap: anywhere; }
+    .modal-card > h2 { padding-right: 2.5rem; }
+    .modal-card > button { top: .4rem; right: .4rem; height: 44px; width: 44px; }
   }
 </style>

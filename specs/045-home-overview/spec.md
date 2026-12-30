@@ -294,6 +294,11 @@ under recent problems.
   including MCP and import, without a page reload, and after the live
   connection reconnects. A user MUST hear only that a list changed; what
   appears follows their shares as the list API applies them.
+- **FR-020**: At widths from 360 through 768 pixels, signed-in users MUST reach
+  permitted destinations and account actions from Menu. Settings MUST offer the
+  same permitted sections in a picker. The sign-in form, overview, lists, Activity
+  and Settings MUST fit the page, with wide tables scrolling locally and actions
+  available without hover.
 
 ### Key entities
 
